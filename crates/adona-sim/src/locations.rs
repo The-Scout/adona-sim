@@ -48,6 +48,17 @@ pub struct LocationYield {
     pub commodity: CommodityId,
     pub quantity_per_day: u64,
     pub reserves: MineReserves,
+    /// The physical pile this line is currently filling. Each day's output
+    /// tops up that same lot for as long as it is still the same pile (same
+    /// controller, still sitting in the open at this site, untouched by a
+    /// listing); a fresh lot is only started once that stops being true.
+    /// Without this, one yield line mints one new lot record per day
+    /// forever, and every tick phase that walks lots slows down in
+    /// proportion to how long the world has existed rather than how much is
+    /// actually in it. Provenance is unaffected: the lot's origin is still
+    /// this mine, and every day's addition is its own `MineYield` event.
+    #[serde(default)]
+    pub open_lot: Option<LotId>,
 }
 
 /// A daily civilian demand line for a city. Cities with population and needs
@@ -168,7 +179,7 @@ impl World {
             return Err(SimError::UnknownCommodity(commodity));
         }
         let loc = self.locations.get_mut(&location).ok_or(SimError::UnknownLocation(location))?;
-        loc.yields.push(LocationYield { commodity, quantity_per_day, reserves });
+        loc.yields.push(LocationYield { commodity, quantity_per_day, reserves, open_lot: None });
         self.push_event(EventKind::AdminEdit {
             operator: None,
             description: format!("added a {quantity_per_day}/day yield to {location}"),
@@ -199,22 +210,63 @@ impl World {
             .collect();
 
         for (location, controller, index, commodity, quantity) in due {
-            let lot = self.create_lot_raw(
-                controller,
-                commodity,
-                quantity,
-                QualityGrade::Standard,
-                LegalStatus::Legitimate,
-                LocationRef::Site(location),
-                Lineage::Root(LotOrigin::Mined { mine: location }),
-            );
-            let Ok(lot) = lot else { continue };
-            if let MineReserves::Finite { remaining } = self.locations[&location].yields[index].reserves {
-                self.locations.get_mut(&location).unwrap().yields[index].reserves =
-                    MineReserves::Finite { remaining: remaining.saturating_sub(quantity) };
+            let open_lot = self.locations[&location].yields[index].open_lot;
+            let lot = match open_lot.filter(|lot| self.yield_can_top_up(*lot, location, controller, commodity, quantity)) {
+                Some(lot) => {
+                    // `yield_can_top_up` just proved this lot exists and that
+                    // the addition cannot overflow.
+                    self.lots.get_mut(&lot).unwrap().quantity += quantity;
+                    lot
+                }
+                None => {
+                    let created = self.create_lot_raw(
+                        controller,
+                        commodity,
+                        quantity,
+                        QualityGrade::Standard,
+                        LegalStatus::Legitimate,
+                        LocationRef::Site(location),
+                        Lineage::Root(LotOrigin::Mined { mine: location }),
+                    );
+                    let Ok(lot) = created else { continue };
+                    lot
+                }
+            };
+            // `due` was built from this location's own yield list moments
+            // ago and nothing in this loop removes locations or yields.
+            let line = &mut self.locations.get_mut(&location).unwrap().yields[index];
+            line.open_lot = Some(lot);
+            if let MineReserves::Finite { remaining } = line.reserves {
+                line.reserves = MineReserves::Finite { remaining: remaining.saturating_sub(quantity) };
             }
             self.push_event(EventKind::MineYield { mine: location, lot, quantity });
         }
+    }
+
+    /// Whether a yield line may add today's output to the lot it filled
+    /// last time instead of starting a new one. Every attribute a lot
+    /// tracks must be identical to what a brand-new yield lot would carry —
+    /// same owner, commodity, quality, legal status, mined-here origin, and
+    /// still lying in the open at the site — so topping up can never blur
+    /// provenance, launder ownership, or reach into goods that have since
+    /// been listed, loaded, stockpiled, or consumed.
+    fn yield_can_top_up(
+        &self,
+        lot: LotId,
+        location: LocationId,
+        controller: ActorId,
+        commodity: CommodityId,
+        quantity: u64,
+    ) -> bool {
+        let Some(l) = self.lots.get(&lot) else { return false };
+        l.state == LotState::Active
+            && l.owner == controller
+            && l.commodity == commodity
+            && l.quality == QualityGrade::Standard
+            && l.legal_status == LegalStatus::Legitimate
+            && l.location == LocationRef::Site(location)
+            && l.lineage == Lineage::Root(LotOrigin::Mined { mine: location })
+            && l.quantity.checked_add(quantity).is_some()
     }
 
     /// Set population, purchasing authority, and daily civilian needs for a

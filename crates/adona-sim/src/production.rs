@@ -128,6 +128,15 @@ pub struct ProductionJob {
 /// to offer) — see that function for what each field means.
 type AutoProductionCandidate = (bool, u8, u64, RecipeId, Vec<LotId>, Vec<ComponentId>);
 
+/// Everything one owner physically holds in the open at one site that a
+/// factory there could feed into a recipe: active lots by commodity and
+/// loose components by def, both in id order.
+#[derive(Default)]
+struct SiteInventory {
+    lots_by_commodity: BTreeMap<CommodityId, Vec<(LotId, u64)>>,
+    components_by_def: BTreeMap<ComponentDefId, Vec<ComponentId>>,
+}
+
 impl World {
     pub fn create_factory(
         &mut self,
@@ -535,11 +544,23 @@ impl World {
         let mut lot_ids: Vec<LotId> = Vec::new();
         for (commodity, required) in &recipe.inputs {
             let matching = lots_by_commodity.get(commodity).map(Vec::as_slice).unwrap_or(&[]);
-            let total: u64 = matching.iter().map(|(_, qty)| qty).sum();
-            if total < *required {
+            // Offer only as many lots (in id order) as it takes to cover
+            // the requirement. `start_production` draws from offered lots
+            // in exactly this order and stops once the requirement is met,
+            // so handing it every lot of the commodity changed nothing
+            // about what got consumed — it only made each start walk the
+            // owner's entire stock of that commodity.
+            let mut covered: u64 = 0;
+            for (id, qty) in matching {
+                if covered >= *required {
+                    break;
+                }
+                covered = covered.saturating_add(*qty);
+                lot_ids.push(*id);
+            }
+            if covered < *required {
                 return None;
             }
-            lot_ids.extend(matching.iter().map(|(id, _)| *id));
         }
 
         let mut used: BTreeSet<ComponentId> = BTreeSet::new();
@@ -576,47 +597,61 @@ impl World {
     /// bottom-up from raw mined material, with no per-material or per-chain
     /// special-casing.
     pub(crate) fn tick_factory_auto_production(&mut self) {
-        let factory_ids: Vec<FactoryId> = self.factories.keys().copied().collect();
-        for factory_id in factory_ids {
-            let Some(factory) = self.factories.get(&factory_id).cloned() else { continue };
-            if !factory.is_operational() || self.clock.day < factory.retooling_until {
-                continue;
-            }
-            let already_running = self
-                .production_jobs
-                .values()
-                .any(|j| j.factory == factory_id && j.state == JobState::InProgress);
-            if already_running {
-                continue;
-            }
-            let tooling_design = factory.tooling.and_then(|t| self.assets.get(&t)).map(|a| a.design);
+        // Everything below is gathered in one pass per tick. This phase
+        // used to walk every production job, every lot, and every component
+        // in the world once *per factory*, so its cost was factories x
+        // total history and grew every simulated day.
+        let busy: BTreeSet<FactoryId> = self
+            .production_jobs
+            .values()
+            .filter(|j| j.state == JobState::InProgress)
+            .map(|j| j.factory)
+            .collect();
+        let today = self.clock.day;
+        let idle: Vec<(FactoryId, ActorId, LocationId, Option<AssetId>)> = self
+            .factories
+            .values()
+            .filter(|f| f.is_operational() && today >= f.retooling_until && !busy.contains(&f.id))
+            .map(|f| (f.id, f.owner, f.site, f.tooling))
+            .collect();
+        if idle.is_empty() {
+            return;
+        }
 
-            // Gather this factory's real local inventory once, not once per
-            // candidate recipe — a mature economy can have thousands of
-            // lots and hundreds of recipes, and rescanning everything per
-            // recipe would make this phase scale with total world size
-            // instead of with what's actually sitting at this one site.
-            let mut lots_by_commodity: BTreeMap<CommodityId, Vec<(LotId, u64)>> = BTreeMap::new();
-            for (id, l) in &self.lots {
-                if l.owner == factory.owner && l.state == LotState::Active && self.resolve_site(l.location) == Some(factory.site) {
-                    lots_by_commodity.entry(l.commodity).or_default().push((*id, l.quantity));
-                }
+        // Only (owner, site) pairs with an idle factory need an inventory;
+        // stock nobody can currently process is skipped entirely.
+        let mut inventories: BTreeMap<(ActorId, LocationId), SiteInventory> =
+            idle.iter().map(|(_, owner, site, _)| ((*owner, *site), SiteInventory::default())).collect();
+        for (id, l) in &self.lots {
+            if l.state != LotState::Active {
+                continue;
             }
-            let mut components_by_def: BTreeMap<ComponentDefId, Vec<ComponentId>> = BTreeMap::new();
-            for (id, c) in &self.components {
-                if c.owner == factory.owner
-                    && matches!(c.placement, ComponentPlacement::Loose(loc) if self.resolve_site(loc) == Some(factory.site))
-                {
-                    components_by_def.entry(c.def).or_default().push(*id);
-                }
+            let Some(site) = self.resolve_site(l.location) else { continue };
+            if let Some(inventory) = inventories.get_mut(&(l.owner, site)) {
+                inventory.lots_by_commodity.entry(l.commodity).or_default().push((*id, l.quantity));
             }
+        }
+        for (id, c) in &self.components {
+            let ComponentPlacement::Loose(loc) = c.placement else { continue };
+            let Some(site) = self.resolve_site(loc) else { continue };
+            if let Some(inventory) = inventories.get_mut(&(c.owner, site)) {
+                inventory.components_by_def.entry(c.def).or_default().push(*id);
+            }
+        }
+
+        for (factory_id, owner, site, tooling) in idle {
+            let tooling_design = tooling.and_then(|t| self.assets.get(&t)).map(|a| a.design);
+            // Every idle factory's (owner, site) key was inserted above.
+            let inventory = &inventories[&(owner, site)];
+            let lots_by_commodity = &inventory.lots_by_commodity;
+            let components_by_def = &inventory.components_by_def;
 
             let mut best: Option<AutoProductionCandidate> = None;
             for (recipe_id, recipe) in &self.recipes {
                 if recipe.required_tooling_design.is_some() && recipe.required_tooling_design != tooling_design {
                     continue;
                 }
-                let Some((lots, comps)) = self.recipe_offer_from_inventory(recipe, &lots_by_commodity, &components_by_def) else {
+                let Some((lots, comps)) = self.recipe_offer_from_inventory(recipe, lots_by_commodity, components_by_def) else {
                     continue;
                 };
                 let is_tooled_recipe = recipe.required_tooling_design.is_some();
@@ -667,8 +702,37 @@ impl World {
                 }
             }
 
-            if let Some((_, _, _, recipe_id, lots, comps)) = best {
-                let _ = self.start_production(factory_id, recipe_id, &lots, &comps);
+            let Some((_, _, _, recipe_id, lots, comps)) = best else { continue };
+            if self.start_production(factory_id, recipe_id, &lots, &comps).is_err() {
+                continue;
+            }
+            // The job just consumed real stock that the next idle factory
+            // of the same owner at the same site would otherwise still see
+            // in this tick's snapshot. Re-read only the lots and components
+            // that were offered: consumption never adds anything to a site's
+            // open inventory, it only shrinks or removes what was offered.
+            let inventory = inventories.get_mut(&(owner, site)).expect("inserted above for every idle factory");
+            let offered_lots: BTreeSet<LotId> = lots.into_iter().collect();
+            for entries in inventory.lots_by_commodity.values_mut() {
+                entries.retain_mut(|(id, qty)| {
+                    if !offered_lots.contains(id) {
+                        return true;
+                    }
+                    match self.lots.get(id) {
+                        Some(l) if l.state == LotState::Active => {
+                            *qty = l.quantity;
+                            true
+                        }
+                        _ => false,
+                    }
+                });
+            }
+            let offered_components: BTreeSet<ComponentId> = comps.into_iter().collect();
+            for entries in inventory.components_by_def.values_mut() {
+                entries.retain(|id| {
+                    !offered_components.contains(id)
+                        || matches!(self.components.get(id).map(|c| &c.placement), Some(ComponentPlacement::Loose(_)))
+                });
             }
         }
     }
