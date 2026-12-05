@@ -1,0 +1,10 @@
+[package]
+name = "adona-sim-legacy"
+description = "The first-generation simulation, frozen. Kept only as a behavioural reference while adona-sim is rebuilt; each module is deleted as its replacement lands."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

@@ -4,14 +4,14 @@
 //!     cargo run --example demo
 //!     cargo run --example demo -- <seed> <days>
 
-use adona_sim::actors::ActorKind;
-use adona_sim::assets::{AssetKind, AssetOrigin, ComponentCategory};
-use adona_sim::events::EventKind;
-use adona_sim::goods::{LegalStatus, LotOrigin, QualityGrade, UnitOfMeasure};
-use adona_sim::locations::{CivilianNeed, LocationKind};
-use adona_sim::production::{JobState, RecipeOutputs};
-use adona_sim::toe::ToeSlot;
-use adona_sim::{SimError, World};
+use adona_sim_legacy::actors::ActorKind;
+use adona_sim_legacy::assets::{AssetKind, AssetOrigin, ComponentCategory};
+use adona_sim_legacy::events::EventKind;
+use adona_sim_legacy::goods::{LegalStatus, LotOrigin, QualityGrade, UnitOfMeasure};
+use adona_sim_legacy::locations::{CivilianNeed, LocationKind};
+use adona_sim_legacy::production::{JobState, RecipeOutputs};
+use adona_sim_legacy::toe::ToeSlot;
+use adona_sim_legacy::{SimError, World};
 
 fn main() -> Result<(), SimError> {
     let mut args = std::env::args().skip(1);
@@ -48,7 +48,7 @@ fn main() -> Result<(), SimError> {
         .into_iter()
         .map(|name| {
             let def = w.define_component_def(name, 2, ComponentCategory::MechOrEquipment);
-            adona_sim::assets::ComponentSlot { name: name.to_string(), accepts: vec![def] }
+            adona_sim_legacy::assets::ComponentSlot { name: name.to_string(), accepts: vec![def] }
         })
         .collect();
     let talon_design = w.define_design("TLN-3 Talon", AssetKind::Mech, mech_slots, None, None)?;
@@ -160,7 +160,7 @@ fn main() -> Result<(), SimError> {
         if listed_plate && !ordered_plate {
             w.place_buy_order(
                 veyra,
-                adona_sim::markets::OrderScope::Global,
+                adona_sim_legacy::markets::OrderScope::Global,
                 armor_plate,
                 2_000,
                 60,
@@ -241,10 +241,10 @@ fn main() -> Result<(), SimError> {
     Ok(())
 }
 
-fn name_of(w: &World, id: adona_sim::ids::LocationId) -> String {
+fn name_of(w: &World, id: adona_sim_legacy::ids::LocationId) -> String {
     w.location(id).map(|l| l.name.clone()).unwrap_or_else(|| id.to_string())
 }
 
-fn actor_name(w: &World, id: adona_sim::ids::ActorId) -> String {
+fn actor_name(w: &World, id: adona_sim_legacy::ids::ActorId) -> String {
     w.actor(id).map(|a| a.name.clone()).unwrap_or_else(|| id.to_string())
 }

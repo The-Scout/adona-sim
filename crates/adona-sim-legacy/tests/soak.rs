@@ -10,15 +10,15 @@
 //! day did, because every yield line minted a new lot record daily and the
 //! factory phase rescanned all of them per factory.
 
-use adona_sim::actors::ActorKind;
-use adona_sim::assets::{AssetKind, AssetOrigin, ComponentCategory, ComponentSlot};
-use adona_sim::content::TieredChainSpec;
-use adona_sim::goods::{LotState, QualityGrade, UnitOfMeasure};
-use adona_sim::ids::{ActorId, LocationId};
-use adona_sim::locations::{LocationKind, MineReserves};
-use adona_sim::production::RecipeOutputs;
-use adona_sim::toe::ToeSlot;
-use adona_sim::World;
+use adona_sim_legacy::actors::ActorKind;
+use adona_sim_legacy::assets::{AssetKind, AssetOrigin, ComponentCategory, ComponentSlot};
+use adona_sim_legacy::content::TieredChainSpec;
+use adona_sim_legacy::goods::{LotState, QualityGrade, UnitOfMeasure};
+use adona_sim_legacy::ids::{ActorId, LocationId};
+use adona_sim_legacy::locations::{LocationKind, MineReserves};
+use adona_sim_legacy::production::RecipeOutputs;
+use adona_sim_legacy::toe::ToeSlot;
+use adona_sim_legacy::World;
 
 const FACTIONS: usize = 3;
 const MATERIALS: [&str; 5] = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"];
@@ -101,7 +101,7 @@ fn build_war_economy(seed: u64) -> World {
     w
 }
 
-fn operational_factory(w: &mut World, owner: ActorId, site: LocationId) -> adona_sim::ids::FactoryId {
+fn operational_factory(w: &mut World, owner: ActorId, site: LocationId) -> adona_sim_legacy::ids::FactoryId {
     let factory = w.create_factory(owner, site, 1).unwrap();
     for category in ComponentCategory::FACTORY_SLOTS {
         let def = w.define_component_def("Plant Sub-System", 1, category);
@@ -134,8 +134,8 @@ fn a_war_economy_stays_consistent_and_bounded_over_years() {
         assert!(violations.is_empty(), "day {day}: {} invariant violations, first: {:?}", violations.len(), violations.first());
         for e in &w.events()[seen_events..] {
             match &e.kind {
-                adona_sim::events::EventKind::BattleResolved { .. } => battles += 1,
-                adona_sim::events::EventKind::ProductionCompleted { output_assets, .. } => manufactured += output_assets.len(),
+                adona_sim_legacy::events::EventKind::BattleResolved { .. } => battles += 1,
+                adona_sim_legacy::events::EventKind::ProductionCompleted { output_assets, .. } => manufactured += output_assets.len(),
                 _ => {}
             }
         }
@@ -194,7 +194,7 @@ fn daily_yields_top_up_one_open_pile_and_never_touch_goods_that_moved_on() {
     assert_eq!(piles.len(), 1, "ten days of one yield line must be one pile, not ten lot records");
     assert_eq!(piles[0].quantity, 200);
     let first_pile = piles[0].id;
-    let yields_logged = w.events().iter().filter(|e| matches!(e.kind, adona_sim::events::EventKind::MineYield { .. })).count();
+    let yields_logged = w.events().iter().filter(|e| matches!(e.kind, adona_sim_legacy::events::EventKind::MineYield { .. })).count();
     assert_eq!(yields_logged, 10, "every day's addition must still be its own provenance event");
 
     // Sold on: the pile now belongs to someone else, so the mine starts a

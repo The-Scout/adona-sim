@@ -3,19 +3,19 @@
 //! market goods, real convoy cargo, real production inputs/outputs, real
 //! escrowed money, TO&E from real assets, immutable intel, and determinism.
 
-use adona_sim::actors::ActorKind;
-use adona_sim::assets::{AssetKind, AssetOrigin, ComponentCategory, ComponentPlacement, ComponentSlot};
-use adona_sim::contracts::{ContractObjective, ContractState, ContractTarget, SalvageTerms};
-use adona_sim::convoys::ConvoyState;
-use adona_sim::goods::{LegalStatus, LotOrigin, LotState, QualityGrade, UnitOfMeasure};
-use adona_sim::ids::*;
-use adona_sim::intel::IntelSubject;
-use adona_sim::locations::{CivilianNeed, LocationKind, LocationRef};
-use adona_sim::markets::OrderScope;
-use adona_sim::production::{ComponentRequirement, JobState, RecipeOutputs};
-use adona_sim::storage::{InMemoryStore, SimStore};
-use adona_sim::toe::ToeSlot;
-use adona_sim::{SimError, World};
+use adona_sim_legacy::actors::ActorKind;
+use adona_sim_legacy::assets::{AssetKind, AssetOrigin, ComponentCategory, ComponentPlacement, ComponentSlot};
+use adona_sim_legacy::contracts::{ContractObjective, ContractState, ContractTarget, SalvageTerms};
+use adona_sim_legacy::convoys::ConvoyState;
+use adona_sim_legacy::goods::{LegalStatus, LotOrigin, LotState, QualityGrade, UnitOfMeasure};
+use adona_sim_legacy::ids::*;
+use adona_sim_legacy::intel::IntelSubject;
+use adona_sim_legacy::locations::{CivilianNeed, LocationKind, LocationRef};
+use adona_sim_legacy::markets::OrderScope;
+use adona_sim_legacy::production::{ComponentRequirement, JobState, RecipeOutputs};
+use adona_sim_legacy::storage::{InMemoryStore, SimStore};
+use adona_sim_legacy::toe::ToeSlot;
+use adona_sim_legacy::{SimError, World};
 
 /// Handles into the scenario world so tests can poke at specific entities.
 /// Some handles are kept for future tests even if unused today.
@@ -419,7 +419,7 @@ fn buy_orders_escrow_real_money_and_match_real_listings() {
     // the purchased stock this same tick, so check the trade happened
     // rather than checking remaining owned quantity).
     let food_bought = w.events().iter().any(|e| {
-        matches!(&e.kind, adona_sim::events::EventKind::TradeExecuted { buyer, .. } if *buyer == s.authority)
+        matches!(&e.kind, adona_sim_legacy::events::EventKind::TradeExecuted { buyer, .. } if *buyer == s.authority)
     });
     assert!(food_bought, "civilian demand bought no food");
 
@@ -923,7 +923,7 @@ fn battles_produce_real_losses_captures_and_territory_change() {
 /// wrongly receive one) purely from id ordering.
 #[test]
 fn territory_control_not_actor_id_determines_defender_role() {
-    use adona_sim::events::EventKind;
+    use adona_sim_legacy::events::EventKind;
 
     let mut w = World::new(31);
     let karth = w.create_actor("Karth Directorate", ActorKind::Faction, 0);
@@ -983,7 +983,7 @@ fn territory_control_not_actor_id_determines_defender_role() {
 /// struct while the engine keeps using its own fixed numbers internally.
 #[test]
 fn custom_balance_config_actually_changes_combat_power() {
-    use adona_sim::balance::BalanceConfig;
+    use adona_sim_legacy::balance::BalanceConfig;
 
     let mut balance = BalanceConfig::default();
     balance.combat.mech_power = 9_999;
@@ -1057,15 +1057,15 @@ fn hostile_formations_sharing_a_site_fight_automatically_each_tick() {
     w.tick();
     let fought = w.events()[before..]
         .iter()
-        .any(|e| matches!(&e.kind, adona_sim::events::EventKind::BattleResolved { .. }));
+        .any(|e| matches!(&e.kind, adona_sim_legacy::events::EventKind::BattleResolved { .. }));
     assert!(fought, "two hostile formations sharing a site did not fight on tick");
     assert!(w.check_invariants().is_empty());
 }
 
 #[test]
 fn formations_march_on_contested_ground_and_fight_on_arrival() {
-    use adona_sim::events::EventKind;
-    use adona_sim::toe::FormationState;
+    use adona_sim_legacy::events::EventKind;
+    use adona_sim_legacy::toe::FormationState;
 
     let mut w = World::new(23);
     let karth = w.create_actor("Karth Directorate", ActorKind::Faction, 0);
@@ -1256,7 +1256,7 @@ fn salvage_settles_real_assets_respects_veto_and_cap_and_flags_illegal_goods() {
         contract,
         &[target_asset],
         &[(stolen, 50)],
-        Some(&[adona_sim::contracts::AssetOrLot::Asset(target_asset)]),
+        Some(&[adona_sim_legacy::contracts::AssetOrLot::Asset(target_asset)]),
     )
     .unwrap();
     assert_eq!(w.asset(target_asset).unwrap().owner, s.merc, "approved asset did not transfer");
@@ -1268,13 +1268,13 @@ fn salvage_settles_real_assets_respects_veto_and_cap_and_flags_illegal_goods() {
         contract,
         &[],
         &[(stolen, 50)],
-        Some(&[adona_sim::contracts::AssetOrLot::Lot(stolen)]),
+        Some(&[adona_sim_legacy::contracts::AssetOrLot::Lot(stolen)]),
     )
     .unwrap();
     assert_eq!(w.lot(stolen).unwrap().owner, s.merc);
     assert!(w.events()[before..].iter().any(|e| matches!(
         &e.kind,
-        adona_sim::events::EventKind::IllegalSalvageFlagged { legal_status: LegalStatus::Stolen, .. }
+        adona_sim_legacy::events::EventKind::IllegalSalvageFlagged { legal_status: LegalStatus::Stolen, .. }
     )));
 
     // Tonnage cap is enforced against real requested quantity.
@@ -1325,7 +1325,7 @@ fn en_route_convoys_can_generate_real_contact_intel_each_quarter() {
     for _ in 0..40 {
         w.tick();
         if w.events().iter().any(|e| {
-            matches!(&e.kind, adona_sim::events::EventKind::IntelRecorded { intel }
+            matches!(&e.kind, adona_sim_legacy::events::EventKind::IntelRecorded { intel }
                 if matches!(w.intel_record(*intel).map(|o| o.subject), Some(IntelSubject::Convoy(c)) if c == convoy))
         }) {
             contacted = true;
@@ -1364,7 +1364,7 @@ fn population_consumes_real_stock_and_taxation_issues_real_money() {
 
     // Real goods were actually destroyed by consumption, not just bought.
     let consumed = w.events()[before_events..].iter().any(|e| {
-        matches!(&e.kind, adona_sim::events::EventKind::GoodsConsumed { commodity, .. } if *commodity == s.food)
+        matches!(&e.kind, adona_sim_legacy::events::EventKind::GoodsConsumed { commodity, .. } if *commodity == s.food)
     });
     assert!(consumed, "population did not actually consume its food stock");
 
@@ -1463,7 +1463,7 @@ fn faction_ai_produces_toward_a_real_toe_shortage_when_it_can() {
     w.tick();
     let started = w.events()[before..]
         .iter()
-        .any(|e| matches!(e.kind, adona_sim::events::EventKind::FactionProcurementStarted { .. }));
+        .any(|e| matches!(e.kind, adona_sim_legacy::events::EventKind::FactionProcurementStarted { .. }));
     assert!(started, "faction AI did not start production toward its real TO&E shortage");
     assert!(w.check_invariants().is_empty());
 }
@@ -1517,7 +1517,7 @@ fn faction_ai_orders_missing_inputs_when_it_cannot_produce_yet() {
     w.tick();
     let ordered = w.events()[before..]
         .iter()
-        .any(|e| matches!(e.kind, adona_sim::events::EventKind::FactionProcurementOrdered { .. }));
+        .any(|e| matches!(e.kind, adona_sim_legacy::events::EventKind::FactionProcurementOrdered { .. }));
     assert!(ordered, "faction AI did not fall back to ordering the missing recipe input");
     assert!(w.check_invariants().is_empty());
 }
@@ -1842,7 +1842,7 @@ fn mine_reserves_deplete_for_real() {
 
     w.configure_mine(
         s.redrock_mine,
-        adona_sim::locations::MineReserves::Finite { remaining: 1_000 },
+        adona_sim_legacy::locations::MineReserves::Finite { remaining: 1_000 },
     )
     .unwrap();
     w.produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 800, QualityGrade::Standard)
@@ -1858,7 +1858,7 @@ fn mine_reserves_deplete_for_real() {
 /// while a third sits untouched next to a live enemy.
 #[test]
 fn three_way_standoff_cascades_through_all_factions_in_one_tick() {
-    use adona_sim::events::EventKind;
+    use adona_sim_legacy::events::EventKind;
 
     let mut w = World::new(7);
     let karth = w.create_actor("Karth Directorate", ActorKind::Faction, 0);
@@ -1996,8 +1996,8 @@ fn entrenched_defenders_resist_attacks_that_would_beat_a_fresh_capture() {
 /// only exist if hand-authored in scenario setup.
 #[test]
 fn mines_are_discovered_procedurally_and_are_reachable() {
-    use adona_sim::events::EventKind;
-    use adona_sim::locations::LocationKind;
+    use adona_sim_legacy::events::EventKind;
+    use adona_sim_legacy::locations::LocationKind;
 
     let mut w = World::new(1);
     w.create_location("Anchor City", LocationKind::City, (0, 0));
@@ -2028,7 +2028,7 @@ fn mines_are_discovered_procedurally_and_are_reachable() {
 /// ADONA's specific 5-materials/13-tiers content.
 #[test]
 fn generate_tiered_material_chain_is_generic_not_adona_specific() {
-    use adona_sim::content::TieredChainSpec;
+    use adona_sim_legacy::content::TieredChainSpec;
 
     let mut w = World::new(1);
     let spec = TieredChainSpec {
@@ -2111,7 +2111,7 @@ fn tick_location_yields_produce_automatically_for_the_controller() {
     let mine = w.create_location("Test Mine", LocationKind::Mine, (0, 0));
     let ore = w.define_commodity("Test Ore", UnitOfMeasure::Kilograms, 1, 1);
     w.set_territory_controller(mine, Some(karth)).unwrap();
-    w.add_location_yield(mine, ore, 20, adona_sim::locations::MineReserves::Finite { remaining: 25 }).unwrap();
+    w.add_location_yield(mine, ore, 20, adona_sim_legacy::locations::MineReserves::Finite { remaining: 25 }).unwrap();
 
     w.tick();
     let total: u64 = w.lots_iter().filter(|l| l.commodity == ore && l.owner == karth).map(|l| l.quantity).sum();
@@ -2156,7 +2156,7 @@ fn tick_factory_auto_production_prefers_highest_tier_runnable_recipe() {
     let started: Vec<RecipeId> = w.events()[before..]
         .iter()
         .filter_map(|e| match &e.kind {
-            adona_sim::events::EventKind::ProductionStarted { recipe, .. } => Some(*recipe),
+            adona_sim_legacy::events::EventKind::ProductionStarted { recipe, .. } => Some(*recipe),
             _ => None,
         })
         .collect();
@@ -2217,7 +2217,7 @@ fn tick_factory_auto_production_prefers_tooled_recipe_over_higher_tier_untooled(
     let started: Vec<RecipeId> = w.events()[before..]
         .iter()
         .filter_map(|e| match &e.kind {
-            adona_sim::events::EventKind::ProductionStarted { recipe, .. } => Some(*recipe),
+            adona_sim_legacy::events::EventKind::ProductionStarted { recipe, .. } => Some(*recipe),
             _ => None,
         })
         .collect();

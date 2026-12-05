@@ -6,7 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-adona-sim = { path = "../adona-sim" }
+adona-sim = { package = "adona-sim-legacy", path = "../adona-sim-legacy" }
 bevy = "0.15"
 bevy_egui = "0.31"
 serde = { workspace = true }
