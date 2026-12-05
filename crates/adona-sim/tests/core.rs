@@ -3,225 +3,20 @@
 //! Nothing here touches a disk: every world, snapshot and store in these
 //! tests lives in memory.
 
-use adona_sim::actors::ActorSpec;
-use adona_sim::catalog::{CommoditySpec, DesignSpec, Grade, Mass, SlotSpec};
+mod common;
+
+use adona_sim::catalog::{CommoditySpec, Grade, Mass};
 use adona_sim::check::Rule;
 use adona_sim::events::{Ending, Event, EventKind};
 use adona_sim::extraction::DepositSpec;
 use adona_sim::ids::*;
 use adona_sim::ledger::Money;
-use adona_sim::places::{PlaceSpec, Position};
 use adona_sim::snapshot::Snapshot;
-use adona_sim::storage::{MemoryStore, Session, SessionError};
+use adona_sim::storage::{MemoryStore, Moment, Session, SessionError};
 use adona_sim::things::{Body, Holder, Origin};
 use adona_sim::time::{Calendar, SimTime, Span};
-use adona_sim::{Action, Command, Receipt, SimError, World, WorldBuilder};
-use std::collections::BTreeSet;
-
-const DAY: u64 = 86_400;
-const YEAR_DAYS: u64 = 365;
-
-/// Ids of everything in the toy world, so tests can refer to it by name.
-struct Toy {
-    north: ActorId,
-    south: ActorId,
-    mine: PlaceId,
-    town: PlaceId,
-    ore: CommodityId,
-    barrel: DesignId,
-    stock: DesignId,
-    gun: DesignId,
-    truck: DesignId,
-    seam: DepositId,
-    north_ore: ThingId,
-    north_gun: ThingId,
-    north_barrel: ThingId,
-    north_truck: ThingId,
-}
-
-fn tags(labels: &[&str]) -> BTreeSet<String> {
-    labels.iter().map(|label| label.to_string()).collect()
-}
-
-/// Two actors, a mine and a town, ore in the ground, and a few objects that
-/// nest: a gun that takes a barrel, and a truck that carries five tonnes.
-fn toy_builder() -> (WorldBuilder, Toy) {
-    let calendar = Calendar::new(DAY, YEAR_DAYS).unwrap();
-    let mut b = WorldBuilder::new(42, calendar);
-
-    let coin = b.currency("coin").unwrap();
-    let ore = b
-        .commodity(CommoditySpec {
-            key: "ore".into(),
-            name: "Ore".into(),
-            unit: "kg".into(),
-            unit_mass: Mass(1_000),
-            tags: tags(&["raw"]),
-        })
-        .unwrap();
-
-    let barrel = b
-        .design(DesignSpec {
-            key: "barrel".into(),
-            name: "Barrel".into(),
-            mass: Mass(4_000),
-            slots: vec![],
-            carries: Mass::ZERO,
-            tags: tags(&["part"]),
-        })
-        .unwrap();
-    let stock = b
-        .design(DesignSpec {
-            key: "stock".into(),
-            name: "Stock".into(),
-            mass: Mass(1_500),
-            slots: vec![],
-            carries: Mass::ZERO,
-            tags: tags(&["part"]),
-        })
-        .unwrap();
-    let gun = b
-        .design(DesignSpec {
-            key: "gun".into(),
-            name: "Gun".into(),
-            mass: Mass(6_000),
-            slots: vec![
-                SlotSpec {
-                    key: "barrel".into(),
-                    accepts: [barrel].into(),
-                },
-                SlotSpec {
-                    key: "stock".into(),
-                    accepts: [stock].into(),
-                },
-            ],
-            carries: Mass::ZERO,
-            tags: tags(&["weapon"]),
-        })
-        .unwrap();
-    let truck = b
-        .design(DesignSpec {
-            key: "truck".into(),
-            name: "Truck".into(),
-            mass: Mass(8_000_000),
-            slots: vec![],
-            carries: Mass(5_000_000),
-            tags: tags(&["vehicle"]),
-        })
-        .unwrap();
-
-    let north = b
-        .actor(ActorSpec {
-            key: "north".into(),
-            name: "North".into(),
-            currency: coin,
-            tags: tags(&[]),
-        })
-        .unwrap();
-    let south = b
-        .actor(ActorSpec {
-            key: "south".into(),
-            name: "South".into(),
-            currency: coin,
-            tags: tags(&[]),
-        })
-        .unwrap();
-    b.issue(north, Money(10_000)).unwrap();
-    b.issue(south, Money(2_500)).unwrap();
-
-    let mine = b
-        .place(PlaceSpec {
-            key: "mine".into(),
-            name: "The Mine".into(),
-            position: Position { x: 0, y: 0 },
-            controller: Some(north),
-            tags: tags(&["mine"]),
-        })
-        .unwrap();
-    let town = b
-        .place(PlaceSpec {
-            key: "town".into(),
-            name: "The Town".into(),
-            position: Position {
-                x: 40_000,
-                y: 9_000,
-            },
-            controller: Some(south),
-            tags: tags(&["town"]),
-        })
-        .unwrap();
-
-    let seam = b
-        .deposit(DepositSpec {
-            place: mine,
-            commodity: ore,
-            grade: Grade(2),
-            quantity: 10_000,
-            batch: 30,
-            every: Span(DAY),
-        })
-        .unwrap();
-
-    let at_mine = Holder::Place(mine);
-    let north_ore = b.bulk(north, at_mine, ore, Grade(2), 3_000).unwrap();
-    let north_gun = b.serial(north, at_mine, gun, Grade(2)).unwrap();
-    let north_barrel = b.serial(north, at_mine, barrel, Grade(2)).unwrap();
-    let north_truck = b.serial(north, at_mine, truck, Grade(2)).unwrap();
-
-    let toy = Toy {
-        north,
-        south,
-        mine,
-        town,
-        ore,
-        barrel,
-        stock,
-        gun,
-        truck,
-        seam,
-        north_ore,
-        north_gun,
-        north_barrel,
-        north_truck,
-    };
-    (b, toy)
-}
-
-fn toy_world() -> (World, Toy) {
-    let (builder, toy) = toy_builder();
-    (builder.build().unwrap(), toy)
-}
-
-fn by(actor: ActorId, action: Action) -> Command {
-    Command { actor, action }
-}
-
-fn thing_of(receipt: Receipt) -> ThingId {
-    match receipt {
-        Receipt::Thing(thing) => thing,
-        Receipt::Done => panic!("expected the command to report a thing"),
-    }
-}
-
-fn total_money(world: &World) -> i64 {
-    world
-        .ledger()
-        .accounts()
-        .map(|account| account.balance.0)
-        .sum()
-}
-
-/// Asserts a command is refused with `expected` and changes nothing at all.
-fn assert_refused(world: &mut World, command: Command, expected: SimError) {
-    let before = world.digest().unwrap();
-    assert_eq!(world.apply(&command), Err(expected));
-    assert_eq!(
-        world.digest().unwrap(),
-        before,
-        "a refused command changed the world"
-    );
-    world.check().unwrap();
-}
+use adona_sim::{Action, SimError, World, WorldBuilder};
+use common::*;
 
 // ----- Money ---------------------------------------------------------------
 
@@ -1448,7 +1243,7 @@ fn a_damaged_or_doctored_snapshot_is_refused() {
 fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
     let (world, toy) = toy_world();
     let mut session = Session::begin(world, MemoryStore::default()).unwrap();
-    let mut seen: Vec<(SimTime, u64)> = Vec::new();
+    let mut seen: Vec<(Moment, u64)> = Vec::new();
 
     session
         .apply(by(toy.north, Action::StartWorks { deposit: toy.seam }))
@@ -1482,7 +1277,7 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
         if day == 12 || day == 25 {
             session.checkpoint().unwrap();
         }
-        seen.push((session.world().now(), session.world().digest().unwrap()));
+        seen.push((session.world().moment(), session.world().digest().unwrap()));
     }
     assert_eq!(
         session.store().snapshots().len(),
@@ -1503,7 +1298,7 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
     // Back to day 31: between checkpoints, so it takes a snapshot and a replay.
     let (then, digest_then) = seen[30];
     session.rewind(then).unwrap();
-    assert_eq!(session.world().now(), then);
+    assert_eq!(session.world().moment(), then);
     assert_eq!(session.world().digest().unwrap(), digest_then);
     session.world().check().unwrap();
     let store = session.store();
@@ -1511,7 +1306,7 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
         store.events().len() as u64,
         session.world().events_emitted()
     );
-    assert!(store.events().iter().all(|event| event.at <= then));
+    assert!(store.events().iter().all(|event| event.at <= then.at));
     assert_eq!(
         store.commands().len() as u64,
         session.world().commands_applied()
@@ -1534,7 +1329,7 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
     session
         .apply(by(toy.north, Action::StopWorks { deposit: toy.seam }))
         .unwrap();
-    session.advance(seen[30].0).unwrap();
+    session.advance(seen[30].0.at).unwrap();
     assert_ne!(
         session.world().digest().unwrap(),
         digest_then,

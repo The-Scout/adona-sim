@@ -34,12 +34,14 @@ use crate::events::{Discard, Ending, Event, EventKind, EventSink, Reason};
 use crate::extraction::Deposit;
 use crate::ids::*;
 use crate::ledger::{Ledger, Money};
+use crate::parties::Party;
 use crate::places::{Place, PlaceSpec};
+use crate::routes::Route;
 use crate::things::{Added, Body, Holder, Origin, Things};
 use crate::time::{Calendar, SimTime, Span};
 use crate::SimError;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A process waiting on time. Each variant names the one record that booked
 /// it; the handler looks that record up and carries on from there.
@@ -47,6 +49,8 @@ use std::collections::BTreeMap;
 pub enum Wake {
     /// The works on a deposit bring up their next batch.
     Works(DepositId),
+    /// A party reaches the end of the route it is on.
+    Arrival(PartyId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -64,6 +68,15 @@ pub struct World {
     pub(crate) places: BTreeMap<PlaceId, Place>,
     pub(crate) place_keys: BTreeMap<String, PlaceId>,
     pub(crate) deposits: BTreeMap<DepositId, Deposit>,
+    pub(crate) routes: BTreeMap<RouteId, Route>,
+    pub(crate) route_keys: BTreeMap<String, RouteId>,
+    /// Which routes touch each place. Derived from `routes`.
+    pub(crate) routes_at: BTreeMap<PlaceId, BTreeSet<RouteId>>,
+    pub(crate) parties: BTreeMap<PartyId, Party>,
+    /// Which parties stand at each place. Derived from `parties`.
+    pub(crate) parties_at: BTreeMap<PlaceId, BTreeSet<PartyId>>,
+    /// Which parties are along each route. Derived from `parties`.
+    pub(crate) parties_on: BTreeMap<RouteId, BTreeSet<PartyId>>,
     pub(crate) things: Things,
     pub(crate) agenda: Agenda<Wake>,
     /// Events not yet handed to a sink. Not part of the state: it is not
@@ -88,6 +101,12 @@ impl World {
             places: BTreeMap::new(),
             place_keys: BTreeMap::new(),
             deposits: BTreeMap::new(),
+            routes: BTreeMap::new(),
+            route_keys: BTreeMap::new(),
+            routes_at: BTreeMap::new(),
+            parties: BTreeMap::new(),
+            parties_at: BTreeMap::new(),
+            parties_on: BTreeMap::new(),
             things: Things::default(),
             agenda: Agenda::default(),
             outbox: Vec::new(),
@@ -251,6 +270,7 @@ impl World {
     fn run(&mut self, key: WakeKey, wake: Wake) -> Result<(), SimError> {
         match wake {
             Wake::Works(deposit) => self.run_works(deposit, key),
+            Wake::Arrival(party) => self.run_arrival(party, key),
         }
     }
 
@@ -378,6 +398,26 @@ impl World {
         match holder {
             Holder::Place(place) => {
                 self.place(place)?;
+            }
+            Holder::Party(party) => {
+                let record = self.party(party)?;
+                if record.owner != owner {
+                    return Err(SimError::NotYourParty {
+                        actor: owner,
+                        party,
+                    });
+                }
+                let moves = match body {
+                    Body::Serial { design, .. } => {
+                        !self.catalog.design(design)?.spec.speeds.is_empty()
+                    }
+                    Body::Bulk { .. } => false,
+                };
+                if !moves {
+                    return Err(SimError::InvalidDefinition(
+                        "only things that move themselves can be members of a party",
+                    ));
+                }
             }
             Holder::Inside(container) => {
                 let Body::Serial { design, .. } = self.things.get(container)?.body else {
@@ -551,7 +591,29 @@ impl World {
         self.catalog.find_violations(&mut out);
         self.things.find_violations(&mut out);
         self.find_world_violations(&mut out);
-        self.find_extraction_violations(&mut out);
+        self.find_route_violations(&mut out);
+        // Each kind of process says which wakes it is waiting for; the
+        // agenda must then hold exactly those and no others.
+        let mut waiting: BTreeMap<WakeKey, Wake> = BTreeMap::new();
+        self.find_extraction_violations(&mut out, &mut waiting);
+        self.find_party_violations(&mut out, &mut waiting);
+        for (key, wake) in self.agenda.iter() {
+            if waiting.remove(&key) != Some(*wake) {
+                out.push(Violation::new(
+                    Rule::AgendaMatchesProcesses,
+                    format!(
+                        "{wake:?} is booked at {} but nothing is waiting for it",
+                        key.at
+                    ),
+                ));
+            }
+        }
+        for wake in waiting.values() {
+            out.push(Violation::new(
+                Rule::AgendaMatchesProcesses,
+                format!("{wake:?} is waited for but not booked"),
+            ));
+        }
         if out.is_empty() {
             Ok(())
         } else {
@@ -561,7 +623,7 @@ impl World {
 
     fn find_world_violations(&self, out: &mut Vec<Violation>) {
         let upcoming = self.ids.upcoming();
-        let mut seen_ids = std::collections::BTreeSet::new();
+        let mut seen_ids = BTreeSet::new();
         let mut claim = |raw: u64, what: String, out: &mut Vec<Violation>| {
             if raw >= upcoming {
                 out.push(Violation::new(
@@ -630,6 +692,15 @@ impl World {
         }
         for deposit in self.deposits.values() {
             claim(deposit.id.0, deposit.id.to_string(), out);
+        }
+        for mode in self.catalog.modes() {
+            claim(mode.id.0, mode.id.to_string(), out);
+        }
+        for route in self.routes.values() {
+            claim(route.id.0, route.id.to_string(), out);
+        }
+        for party in self.parties.values() {
+            claim(party.id.0, party.id.to_string(), out);
         }
         if self.actor_keys.len() != self.actors.len() || self.place_keys.len() != self.places.len()
         {

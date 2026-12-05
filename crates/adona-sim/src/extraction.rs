@@ -190,7 +190,11 @@ impl World {
         Ok(())
     }
 
-    pub(crate) fn find_extraction_violations(&self, out: &mut Vec<Violation>) {
+    pub(crate) fn find_extraction_violations(
+        &self,
+        out: &mut Vec<Violation>,
+        waiting: &mut BTreeMap<WakeKey, Wake>,
+    ) {
         // One pass over things to total what is in play from each deposit,
         // rather than a scan of all things per deposit.
         let mut in_play: BTreeMap<DepositId, u128> = BTreeMap::new();
@@ -207,7 +211,6 @@ impl World {
             }
         }
 
-        let mut waiting: BTreeMap<WakeKey, DepositId> = BTreeMap::new();
         for deposit in self.deposits.values() {
             if !self.places.contains_key(&deposit.place) {
                 out.push(Violation::new(
@@ -245,24 +248,8 @@ impl World {
                         format!("{} is worked by unknown {}", deposit.id, works.operator),
                     ));
                 }
-                waiting.insert(works.wake, deposit.id);
+                waiting.insert(works.wake, Wake::Works(deposit.id));
             }
-        }
-
-        for (key, wake) in self.agenda.iter() {
-            let Wake::Works(deposit) = *wake;
-            if waiting.remove(&key) != Some(deposit) {
-                out.push(Violation::new(
-                    Rule::AgendaMatchesProcesses,
-                    format!("a wake is booked for {deposit}, which is not waiting for it"),
-                ));
-            }
-        }
-        for deposit in waiting.values() {
-            out.push(Violation::new(
-                Rule::AgendaMatchesProcesses,
-                format!("{deposit} is waiting for a wake that is not booked"),
-            ));
         }
     }
 }

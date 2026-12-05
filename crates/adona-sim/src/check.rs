@@ -28,6 +28,9 @@ pub enum Rule {
     PartsFitTheirSlots,
     /// Cargo is inside containers that can carry it.
     CargoFitsItsContainer,
+    /// Every party has members that can move, belongs to their owner, and is
+    /// at a place or on a route that exists.
+    PartiesAreWellFormed,
     /// What is in the ground only ever goes down.
     DepositsOnlyShrink,
     /// Every waiting process has exactly one wake booked, and every booked

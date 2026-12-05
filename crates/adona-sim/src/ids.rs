@@ -65,6 +65,19 @@ define_id!(
     /// A finite natural stock of a commodity in the ground at a place.
     DepositId
 );
+define_id!(
+    /// A way of travelling that a route offers and a design may be capable
+    /// of: by road, by rail, by sea, on foot.
+    ModeId
+);
+define_id!(
+    /// A connection between two places that can be travelled.
+    RouteId
+);
+define_id!(
+    /// A group of things that moves together under one owner's orders.
+    PartyId
+);
 
 /// The world's single id counter.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

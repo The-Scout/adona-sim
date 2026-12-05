@@ -5,9 +5,10 @@
 //! design. Either way it has exactly one owner and exactly one holder, and
 //! those are separate facts: goods can sit in someone else's truck.
 //!
-//! A holder is a spot on the map, the inside of a container, or a slot on
-//! another object. Parts in slots and cargo in containers nest, so where a
-//! thing "is" is found by walking outwards to the place that holds it all.
+//! A holder is a spot on the map, a party on the move, the inside of a
+//! container, or a slot on another object. Parts in slots and cargo in
+//! containers nest, so where a thing "is" is found by walking outwards to
+//! the place or party that holds it all.
 //!
 //! Two rules keep the number of records tied to how much actually exists
 //! rather than to how long the world has been running:
@@ -35,6 +36,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub enum Holder {
     /// Loose at a place.
     Place(PlaceId),
+    /// Travelling as a member of a party, wherever that party is.
+    Party(PartyId),
     /// Cargo inside a container.
     Inside(ThingId),
     /// A part fitted to a numbered slot of a host object.
@@ -45,7 +48,7 @@ impl Holder {
     /// The object this holder is part of, when it is one.
     pub fn host(self) -> Option<ThingId> {
         match self {
-            Holder::Place(_) => None,
+            Holder::Place(_) | Holder::Party(_) => None,
             Holder::Inside(host) | Holder::Fitted { host, .. } => Some(host),
         }
     }
@@ -316,8 +319,8 @@ impl Things {
         self.at(Holder::Inside(host)).next().is_some() || self.parts(host).next().is_some()
     }
 
-    /// The outermost holder: the spot on the map that `holder` is ultimately
-    /// at, found by walking out through containers and hosts.
+    /// The outermost holder: the place or party that `holder` is ultimately
+    /// with, found by walking out through containers and hosts.
     pub fn site(&self, holder: Holder) -> Result<Holder, SimError> {
         let mut current = holder;
         // A chain longer than the number of things can only be a loop.

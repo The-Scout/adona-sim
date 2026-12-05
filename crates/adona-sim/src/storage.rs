@@ -28,14 +28,50 @@ pub struct LoggedCommand {
     pub command: Command,
 }
 
+/// A point in a world's history: a time, and how many commands had been
+/// accepted by then. The count is what tells apart the moments just before
+/// and just after a command given at the same instant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Moment {
+    pub at: SimTime,
+    pub commands: u64,
+}
+
+impl Moment {
+    /// The moment after everything that happened at `time`, however many
+    /// commands that took.
+    pub fn end_of(time: SimTime) -> Moment {
+        Moment {
+            at: time,
+            commands: u64::MAX,
+        }
+    }
+
+    /// True if a state at `at` with `commands` accepted lies at or before
+    /// this moment.
+    fn includes(&self, at: SimTime, commands: u64) -> bool {
+        at <= self.at && commands <= self.commands
+    }
+}
+
+impl World {
+    /// The moment this world is at, for returning to later.
+    pub fn moment(&self) -> Moment {
+        Moment {
+            at: self.now(),
+            commands: self.commands_applied(),
+        }
+    }
+}
+
 /// What a persistence backend has to be able to do.
 pub trait SimStore {
     type Error: std::error::Error + 'static;
 
     fn save_snapshot(&mut self, snapshot: Snapshot) -> Result<(), Self::Error>;
 
-    /// The most recently saved snapshot taken at or before `time`.
-    fn snapshot_before(&self, time: SimTime) -> Result<Option<Snapshot>, Self::Error>;
+    /// The most recently saved snapshot taken at or before `moment`.
+    fn snapshot_before(&self, moment: Moment) -> Result<Option<Snapshot>, Self::Error>;
 
     fn log_command(&mut self, entry: LoggedCommand) -> Result<(), Self::Error>;
 
@@ -44,15 +80,10 @@ pub trait SimStore {
 
     fn log_events(&mut self, events: Vec<Event>) -> Result<(), Self::Error>;
 
-    /// Forgets the future after a rewind: snapshots taken after `time`,
-    /// commands from index `commands` on, and events from sequence number
-    /// `events` on.
-    fn forget_after(
-        &mut self,
-        time: SimTime,
-        commands: u64,
-        events: u64,
-    ) -> Result<(), Self::Error>;
+    /// Forgets the future after a rewind: snapshots taken after `moment`,
+    /// commands from index `moment.commands` on, and events from sequence
+    /// number `events` on.
+    fn forget_after(&mut self, moment: Moment, events: u64) -> Result<(), Self::Error>;
 }
 
 /// A store that keeps everything in memory and so never touches a disk. It
@@ -87,13 +118,13 @@ impl SimStore for MemoryStore {
         Ok(())
     }
 
-    fn snapshot_before(&self, time: SimTime) -> Result<Option<Snapshot>, Self::Error> {
-        // Snapshots are saved in time order, so the last match is the latest.
+    fn snapshot_before(&self, moment: Moment) -> Result<Option<Snapshot>, Self::Error> {
+        // Snapshots are saved in order, so the last match is the latest.
         Ok(self
             .snapshots
             .iter()
             .rev()
-            .find(|snapshot| snapshot.at <= time)
+            .find(|snapshot| moment.includes(snapshot.at, snapshot.commands_applied))
             .cloned())
     }
 
@@ -116,14 +147,10 @@ impl SimStore for MemoryStore {
         Ok(())
     }
 
-    fn forget_after(
-        &mut self,
-        time: SimTime,
-        commands: u64,
-        events: u64,
-    ) -> Result<(), Self::Error> {
-        self.snapshots.retain(|snapshot| snapshot.at <= time);
-        self.commands.retain(|entry| entry.index < commands);
+    fn forget_after(&mut self, moment: Moment, events: u64) -> Result<(), Self::Error> {
+        self.snapshots
+            .retain(|snapshot| moment.includes(snapshot.at, snapshot.commands_applied));
+        self.commands.retain(|entry| entry.index < moment.commands);
         self.events.retain(|event| event.seq < events);
         Ok(())
     }
@@ -260,29 +287,37 @@ impl<S: SimStore> Session<S> {
             .map_err(SessionError::Store)
     }
 
-    /// Returns the world to how it was at `time`, and forgets what came
+    /// Returns the world to how it was at `moment`, and forgets what came
     /// after. The world is rebuilt from the last snapshot at or before that
     /// moment by re-applying the commands recorded since.
-    pub fn rewind(&mut self, time: SimTime) -> Result<(), SessionError<S::Error>> {
+    ///
+    /// Use [`World::moment`] to mark a point worth returning to, or
+    /// [`Moment::end_of`] to name one by time alone.
+    pub fn rewind(&mut self, moment: Moment) -> Result<(), SessionError<S::Error>> {
         let snapshot = self
             .store
-            .snapshot_before(time)
+            .snapshot_before(moment)
             .map_err(SessionError::Store)?
-            .ok_or_else(|| SimError::BadSnapshot(format!("no snapshot at or before {time}")))?;
+            .ok_or_else(|| {
+                SimError::BadSnapshot(format!("no snapshot at or before {}", moment.at))
+            })?;
         let mut world = World::restore(&snapshot)?;
         let recorded = self
             .store
             .commands_from(world.commands_applied())
             .map_err(SessionError::Store)?;
-        for entry in recorded.iter().take_while(|entry| entry.at <= time) {
+        for entry in recorded
+            .iter()
+            .take_while(|entry| entry.at <= moment.at && entry.index < moment.commands)
+        {
             world.advance_to(entry.at)?;
             world.apply(&entry.command)?;
         }
-        world.advance_to(time)?;
+        world.advance_to(moment.at)?;
         // The replay re-created events the store already holds.
         world.take_events();
         self.store
-            .forget_after(time, world.commands_applied(), world.events_emitted())
+            .forget_after(world.moment(), world.events_emitted())
             .map_err(SessionError::Store)?;
         self.world = world;
         Ok(())

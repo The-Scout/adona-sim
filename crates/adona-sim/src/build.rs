@@ -12,12 +12,13 @@
 //! for conjuring goods or money into a running world.
 
 use crate::actors::ActorSpec;
-use crate::catalog::{CommoditySpec, DesignSpec, Grade};
+use crate::catalog::{CommoditySpec, DesignSpec, Grade, ModeSpec};
 use crate::events::EventKind;
 use crate::extraction::DepositSpec;
 use crate::ids::*;
 use crate::ledger::Money;
 use crate::places::PlaceSpec;
+use crate::routes::RouteSpec;
 use crate::things::{Body, Holder, Origin};
 use crate::time::Calendar;
 use crate::world::World;
@@ -47,6 +48,12 @@ impl WorldBuilder {
         Ok(id)
     }
 
+    pub fn mode(&mut self, spec: ModeSpec) -> Result<ModeId, SimError> {
+        let id = ModeId(self.world.ids.take()?);
+        self.world.catalog.add_mode(id, spec)?;
+        Ok(id)
+    }
+
     pub fn commodity(&mut self, spec: CommoditySpec) -> Result<CommodityId, SimError> {
         let id = CommodityId(self.world.ids.take()?);
         self.world.catalog.add_commodity(id, spec)?;
@@ -67,6 +74,20 @@ impl WorldBuilder {
 
     pub fn place(&mut self, spec: PlaceSpec) -> Result<PlaceId, SimError> {
         self.world.add_place(spec)
+    }
+
+    pub fn route(&mut self, spec: RouteSpec) -> Result<RouteId, SimError> {
+        self.world.add_route(spec)
+    }
+
+    /// Forms a party out of things already placed at `place`.
+    pub fn party(
+        &mut self,
+        owner: ActorId,
+        place: PlaceId,
+        members: &[ThingId],
+    ) -> Result<PartyId, SimError> {
+        self.world.form_party(owner, place, members)
     }
 
     pub fn deposit(&mut self, spec: DepositSpec) -> Result<DepositId, SimError> {

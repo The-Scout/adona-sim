@@ -46,7 +46,27 @@ impl Mass {
 #[serde(transparent)]
 pub struct Grade(pub u8);
 
+/// A speed in millimetres per second. Whole metres per second would be
+/// too coarse to tell walking pace from a slow march.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct Speed(pub u64);
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModeSpec {
+    pub key: String,
+    pub name: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Mode {
+    pub id: ModeId,
+    pub spec: ModeSpec,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommoditySpec {
     pub key: String,
     pub name: String,
@@ -71,7 +91,7 @@ pub struct SlotSpec {
     pub accepts: BTreeSet<DesignId>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DesignSpec {
     pub key: String,
     pub name: String,
@@ -82,6 +102,10 @@ pub struct DesignSpec {
     /// How much cargo it can carry. Zero means it is not a container.
     #[serde(default)]
     pub carries: Mass,
+    /// How fast it moves under its own power, by mode of travel. Empty
+    /// means it has to be carried.
+    #[serde(default)]
+    pub speeds: BTreeMap<ModeId, Speed>,
     #[serde(default)]
     pub tags: BTreeSet<String>,
 }
@@ -98,6 +122,8 @@ pub struct Catalog {
     commodity_keys: BTreeMap<String, CommodityId>,
     designs: BTreeMap<DesignId, Design>,
     design_keys: BTreeMap<String, DesignId>,
+    modes: BTreeMap<ModeId, Mode>,
+    mode_keys: BTreeMap<String, ModeId>,
 }
 
 impl Catalog {
@@ -125,6 +151,31 @@ impl Catalog {
 
     pub fn designs(&self) -> impl Iterator<Item = &Design> {
         self.designs.values()
+    }
+
+    pub fn mode(&self, id: ModeId) -> Result<&Mode, SimError> {
+        self.modes.get(&id).ok_or(SimError::UnknownMode(id))
+    }
+
+    pub fn mode_by_key(&self, key: &str) -> Option<ModeId> {
+        self.mode_keys.get(key).copied()
+    }
+
+    pub fn modes(&self) -> impl Iterator<Item = &Mode> {
+        self.modes.values()
+    }
+
+    pub(crate) fn add_mode(&mut self, id: ModeId, spec: ModeSpec) -> Result<(), SimError> {
+        if spec.key.is_empty() {
+            return Err(SimError::InvalidDefinition("a mode of travel needs a key"));
+        }
+        if self.mode_keys.contains_key(&spec.key) {
+            return Err(SimError::DuplicateKey(spec.key));
+        }
+        // Same reason for the clone as in `add_commodity`.
+        self.mode_keys.insert(spec.key.clone(), id);
+        self.modes.insert(id, Mode { id, spec });
+        Ok(())
     }
 
     pub(crate) fn add_commodity(
@@ -166,6 +217,12 @@ impl Catalog {
             }
             for accepted in &slot.accepts {
                 self.design(*accepted)?;
+            }
+        }
+        for (mode, speed) in &spec.speeds {
+            self.mode(*mode)?;
+            if speed.0 == 0 {
+                return Err(SimError::InvalidDefinition("a speed must be above zero"));
             }
         }
         // Same reason for the clone as in `add_commodity`.
@@ -210,8 +267,27 @@ impl Catalog {
                 }
             }
         }
+        for design in self.designs.values() {
+            for (mode, speed) in &design.spec.speeds {
+                if !self.modes.contains_key(mode) || speed.0 == 0 {
+                    out.push(Violation::new(
+                        Rule::ReferencesResolve,
+                        format!("{} has an unusable speed for {mode}", design.id),
+                    ));
+                }
+            }
+        }
+        for mode in self.modes.values() {
+            if self.mode_keys.get(&mode.spec.key) != Some(&mode.id) {
+                out.push(Violation::new(
+                    Rule::IndexesAgree,
+                    format!("key {:?} does not lead back to {}", mode.spec.key, mode.id),
+                ));
+            }
+        }
         if self.commodity_keys.len() != self.commodities.len()
             || self.design_keys.len() != self.designs.len()
+            || self.mode_keys.len() != self.modes.len()
         {
             out.push(Violation::new(
                 Rule::IndexesAgree,

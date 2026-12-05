@@ -10,8 +10,10 @@
 //! what lets an archive answer "where did this come from?" long after the
 //! thing itself is gone.
 
+use crate::catalog::Speed;
 use crate::ids::*;
 use crate::ledger::Money;
+use crate::routes::Distance;
 use crate::things::{Holder, Thing};
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
@@ -96,6 +98,38 @@ pub enum EventKind {
     },
     DepositExhausted {
         deposit: DepositId,
+    },
+    PartyFormed {
+        party: PartyId,
+        owner: ActorId,
+        place: PlaceId,
+    },
+    /// The party's last member left it.
+    PartyDisbanded {
+        party: PartyId,
+        place: PlaceId,
+    },
+    /// A party set off, resumed or turned around. It is `travelled` along
+    /// the route from `from` now and reaches `to` at `arrives` unless
+    /// something changes first.
+    PartyMoving {
+        party: PartyId,
+        route: RouteId,
+        from: PlaceId,
+        to: PlaceId,
+        travelled: Distance,
+        speed: Speed,
+        arrives: SimTime,
+    },
+    PartyArrived {
+        party: PartyId,
+        place: PlaceId,
+    },
+    /// A party stopped on the road, `travelled` from where it set off.
+    PartyHalted {
+        party: PartyId,
+        route: RouteId,
+        travelled: Distance,
     },
 }
 

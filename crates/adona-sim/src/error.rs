@@ -19,6 +19,9 @@ pub enum SimError {
     UnknownCurrency(CurrencyId),
     UnknownAccount(AccountId),
     UnknownDeposit(DepositId),
+    UnknownMode(ModeId),
+    UnknownRoute(RouteId),
+    UnknownParty(PartyId),
 
     /// A definition was rejected; the text says which rule it broke.
     InvalidDefinition(&'static str),
@@ -59,6 +62,29 @@ pub enum SimError {
     CurrencyMismatch,
     /// A thing still attached to its host must be detached first.
     Fitted(ThingId),
+    /// A thing travelling as a member of a party must leave it first.
+    InParty(ThingId),
+    /// The thing is not a member of any party.
+    NotInParty(ThingId),
+    /// The party belongs to someone else.
+    NotYourParty {
+        actor: ActorId,
+        party: PartyId,
+    },
+    /// The thing's design cannot move under its own power.
+    CannotMove(ThingId),
+    /// The party cannot use the route: some member cannot travel that way.
+    CannotTravel {
+        party: PartyId,
+        route: RouteId,
+    },
+    /// The route does not lead from where the party would be to that place.
+    NotConnected {
+        route: RouteId,
+        to: PlaceId,
+    },
+    /// This can only be done at a place, not out on a route.
+    NotAtAPlace,
     /// The thing is not fitted or stowed in anything.
     NotHeldByThing(ThingId),
     /// The host's design has no such slot.
@@ -116,6 +142,9 @@ impl std::fmt::Display for SimError {
             UnknownCurrency(id) => write!(f, "unknown {id}"),
             UnknownAccount(id) => write!(f, "unknown {id}"),
             UnknownDeposit(id) => write!(f, "unknown {id}"),
+            UnknownMode(id) => write!(f, "unknown {id}"),
+            UnknownRoute(id) => write!(f, "unknown {id}"),
+            UnknownParty(id) => write!(f, "unknown {id}"),
             InvalidDefinition(rule) => write!(f, "invalid definition: {rule}"),
             DuplicateKey(key) => write!(f, "the key {key:?} is already in use"),
             NotOwner { actor, thing } => write!(f, "{actor} does not own {thing}"),
@@ -140,6 +169,18 @@ impl std::fmt::Display for SimError {
             }
             CurrencyMismatch => write!(f, "the accounts are in different currencies"),
             Fitted(id) => write!(f, "{id} is fitted to a host and must be detached first"),
+            InParty(id) => write!(f, "{id} is travelling with a party and must leave it first"),
+            NotInParty(id) => write!(f, "{id} is not a member of a party"),
+            NotYourParty { actor, party } => write!(f, "{party} does not belong to {actor}"),
+            CannotMove(id) => write!(f, "{id} cannot move under its own power"),
+            CannotTravel { party, route } => write!(f, "{party} cannot travel {route}"),
+            NotConnected { route, to } => {
+                write!(
+                    f,
+                    "{route} does not lead to {to} from where the party would be"
+                )
+            }
+            NotAtAPlace => write!(f, "this can only be done at a place"),
             NotHeldByThing(id) => write!(f, "{id} is not fitted to or stowed in anything"),
             NoSuchSlot { host, slot } => write!(f, "{host} has no slot {slot}"),
             SlotOccupied { host, slot } => write!(f, "slot {slot} of {host} is occupied"),
