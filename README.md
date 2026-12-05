@@ -24,11 +24,18 @@ in the workspace while that happens:
   - time moves by an agenda of what is due rather than by sweeping the
     whole world every day, so cost follows activity, not the age of the
     world;
-  - nothing is written to disk unless the host asks for a checkpoint.
+  - nothing is written to disk unless the host asks for a checkpoint;
+  - it stops before it hurts: limits on how large a world may grow, how
+    much one call may do and how big a save may be, so a runaway run ends
+    with a clear message and the world intact.
 - **[`crates/adona-sim-legacy`](crates/adona-sim-legacy)** — the
   first-generation simulation, frozen. It still has the working economy,
   markets, contracts and faction war, and stays as a reference until the
   new core replaces each part. Its modules are deleted as that happens.
+- **[`crates/adona-guard`](crates/adona-guard)** — a small guard for
+  whatever program runs a simulation: it watches how much memory the
+  program is using and how much the computer has left, and budgets real
+  time, so a host can stop before the machine suffers.
 - **[`crates/adona-game`](crates/adona-game)** — a small Bevy app that
   renders a strategic observer view over the (for now, legacy) simulation:
   a map of sites, convoys, and formations, plus panels for treasuries,
@@ -42,13 +49,34 @@ that interface, not something the core depends on.
 ## Where the rebuild stands
 
 Done in the new core: time and scheduling, the money ledger, things with
-owners and holders, deposits that are worked until they run out, commands,
-events, snapshots, rewinding, and the consistency checker.
+owners and holders, deposits that are worked until they run out, places
+joined by routes, parties that travel them and can be found on the road at
+any moment, commands, events, snapshots, rewinding, safety limits, and the
+consistency checker.
 
-Still to move over from the legacy crate, roughly in this order: the map
-and movement, industry, markets, war, what each actor knows, faction
+Still to move over from the legacy crate, roughly in this order: industry,
+markets, a generated map, war, what each actor knows, faction
 decision-making, and contracts. Until then, the legacy crate is the one
 with a war in it.
+
+## Safety limits
+
+A run cannot grow until the computer gives out. It stops first, says which
+limit it reached, and leaves the world as it stood.
+
+- **In the new core**, a world carries `Limits`: how many records of each
+  kind it may hold, how much work one call may do, and how large a
+  snapshot may be. The defaults keep a completely full world to roughly
+  two gigabytes of memory. Limits never change what happens in a run, only
+  whether it goes on, so they are not part of a save.
+- **In the viewer**, stepping stops at a last day, at a record count, when
+  the viewer's own memory passes a cap, or when the computer as a whole is
+  running short of free memory. Long requests are stepped a short burst at
+  a time, so the window stays responsive and has a Stop button.
+
+The viewer's limits are the `limits` block at the top of
+[`world_seed.json`](crates/adona-game/assets/world_seed.json). Change a
+number there and run again; nothing needs recompiling.
 
 ## Getting started
 

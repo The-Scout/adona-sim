@@ -16,6 +16,10 @@ generations in the workspace:
   add features to it. It is a behavioural reference, and each module is
   deleted when the new core replaces it. `crates/adona-game` still runs on
   it.
+- **`crates/adona-guard`** is for hosts, not for the core: it reads the
+  machine's memory and the clock so a program running a simulation can
+  stop in time. The core must never depend on it, because the core must
+  never read a clock or the machine.
 
 Every rule below applies to the new core. Where a rule points at a file as
 its worked example, that file is in `crates/adona-sim-legacy` unless it
@@ -168,6 +172,20 @@ generator:
   derived from world state is a bug waiting for the one input path that
   doesn't go through the guard. `crates/adona-sim/src/ledger.rs` and
   `crates/adona-sim/src/things.rs` are the reference examples to match.
+- **Everything that can grow has a limit, and a limit only ever stops.**
+  The owner must not be able to crash their computer by running this. In
+  the new core that means: a new kind of record gets a `Resource` and a
+  field in `Limits` (`crates/adona-sim/src/limits.rs`); the builder and
+  any command that can add one call `room_for` before changing anything;
+  anything a wake can grow is covered by `within_limits`. Limits are
+  checked between instants and never inside one, so a stopped world is
+  exactly the world an unlimited run would have had at that moment, and
+  they stay out of the saved state and the digest. Never make a limit
+  change what happens (dropping, clamping or skipping to stay under it):
+  refuse or stop instead, with an error that says which limit and what to
+  do. The same goes for hosts: unbounded lists, logs, queues and per-frame
+  whole-world scans are bugs. `crates/adona-game/src/run.rs` is the
+  host-side example.
 - **Never write a zero-effect record.** Don't create a zero-quantity lot,
   push an event for something that didn't actually change, or start a
   production job whose output is empty — every write should correspond to a

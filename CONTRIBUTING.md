@@ -20,6 +20,10 @@ how it's being built.
 - **Changes come in as commands.** Anything an actor does goes through
   `World::apply`. A command either happens completely or is refused with
   the world untouched.
+- **Everything that can grow has a limit.** A new kind of record gets a
+  place in `Limits`, and whatever can add one checks there is room first.
+  Reaching a limit stops the run with a clear message; it never changes
+  what happened before the stop.
 - **The simulation core stays engine-agnostic and setting-agnostic.**
   `adona-sim` must not gain a Bevy (or any engine) dependency, and must not
   hardcode names or numbers from any one game. Engine and game-layer code

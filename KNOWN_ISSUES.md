@@ -33,6 +33,13 @@ what the rebuild exists to fix:
 - Money is created by taxation and nothing costs anything, so treasuries
   and armies grow without limit.
 
+The viewer now puts limits around this (see "Safety limits" in the README):
+it stops a run at a last day, a record count or a memory cap, and no longer
+re-checks every invariant on every frame. The growth itself is still there
+underneath. On the shipped seed a simulated day takes about fifty
+milliseconds by year ten in an unoptimized build and keeps getting slower,
+and memory grows by several megabytes a simulated year.
+
 ## Other known gaps in the legacy crate (not bugs, staged intentionally)
 
 ## Other known gaps (not bugs, staged intentionally)
