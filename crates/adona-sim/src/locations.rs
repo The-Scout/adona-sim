@@ -311,11 +311,20 @@ impl World {
                 }
             }
 
-            let new_unrest = if any_shortfall { (unrest + 10).min(100) } else { unrest.saturating_sub(5) };
+            let pop_balance = &self.balance.population;
+            let new_unrest = if any_shortfall {
+                (unrest + pop_balance.unrest_gain_on_shortfall_pct).min(100)
+            } else {
+                unrest.saturating_sub(pop_balance.unrest_decay_on_content_pct)
+            };
 
             // Modest daily growth when content; decline under sustained
             // unrest. Basis-point integer math, no floats anywhere in state.
-            let growth_bp: i64 = if new_unrest > 30 { -20 } else { 5 };
+            let growth_bp: i64 = if new_unrest > pop_balance.unrest_decline_threshold_pct {
+                pop_balance.growth_bp_when_declining
+            } else {
+                pop_balance.growth_bp_when_content
+            };
             let delta = (population as i64 * growth_bp) / 10_000;
             let new_population = (population as i64 + delta).max(0) as u64;
 

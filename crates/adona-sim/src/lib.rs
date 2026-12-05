@@ -32,6 +32,7 @@
 
 pub mod actors;
 pub mod assets;
+pub mod balance;
 pub mod combat;
 pub mod content;
 pub mod contracts;

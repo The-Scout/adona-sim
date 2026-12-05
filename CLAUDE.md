@@ -63,6 +63,23 @@ in `assets/world_seed.json`, supplying Adona's actual 5 materials and its
 would ship a different JSON and a different tier count through the exact
 same function.
 
+`crates/adona-sim/src/balance.rs`'s `BalanceConfig` (added in the same pass
+that removed the `combat.rs`/`locations.rs`/`production.rs` hardcoded
+percentages it replaces) is the matching worked example for *numeric
+tuning* rather than *content generation*: combat power-per-kind, quality
+multipliers, defender/attrition/capture percentages, population
+growth/unrest thresholds, and the production quality-roll distribution all
+live there instead of as bare literals in tick-phase logic. `World::new`
+uses `BalanceConfig::default()` (ADONA's own numbers, so existing callers
+are unaffected); `World::new_with_balance` takes a caller-supplied one, and
+`crates/adona-game/src/seed.rs` threads an optional `balance` block from
+`world_seed.json` through it (`#[serde(default)]`, so omitting it keeps
+ADONA's numbers). A new gameplay-deciding constant should be added to
+`BalanceConfig`, not hardcoded into the module that consumes it — the same
+test applies as content: could a different game or scenario legitimately
+want a different number here without recompiling? If yes, it's a
+`BalanceConfig` field, not a `const`.
+
 ## Everything should be data-driven
 
 This generalizes the modularity rule above from "content" (faction names,

@@ -17,51 +17,11 @@
 //! heat); traits and gear bonuses; multi-faction battles instead of
 //! strictly two-sided; convoy interception as its own combat shape.
 
-use crate::assets::AssetKind;
 use crate::events::EventKind;
-use crate::goods::QualityGrade;
 use crate::ids::*;
 use crate::world::World;
 use crate::SimError;
 use serde::{Deserialize, Serialize};
-
-/// Defenders fighting from their own ground get a real, mechanical edge —
-/// the RISK-style bias requested for this first collapsed model.
-pub const DEFENDER_BONUS_PCT: u64 = 120;
-/// Extra defender bonus per day the site has been continuously held,
-/// representing real entrenchment rather than an arbitrary flat number — a
-/// frontline held for weeks is dug in deeper than ground captured yesterday.
-pub const ENTRENCHMENT_BONUS_PCT_PER_DAY: u64 = 2;
-/// Cap on the entrenchment bonus so an ancient, never-contested holding
-/// doesn't become mathematically unbreakable.
-pub const ENTRENCHMENT_BONUS_PCT_MAX: u64 = 60;
-/// Fraction of engaged units the losing side loses.
-pub const LOSER_ATTRITION_PCT: u64 = 35;
-/// Fraction of engaged units the winning side loses even so — war is not free.
-pub const WINNER_ATTRITION_PCT: u64 = 10;
-/// Of the losing side's lost units, this fraction is captured (ownership
-/// transfers to the winner) rather than destroyed outright.
-pub const CAPTURE_FRACTION_PCT: u64 = 30;
-
-fn base_power(kind: AssetKind) -> u64 {
-    match kind {
-        AssetKind::Mech => 100,
-        AssetKind::Vehicle => 40,
-        AssetKind::Weapon => 20,
-        AssetKind::Equipment => 10,
-        AssetKind::FactoryTooling | AssetKind::CargoContainer => 0,
-    }
-}
-
-fn quality_multiplier_pct(q: QualityGrade) -> u64 {
-    match q {
-        QualityGrade::Salvage => 70,
-        QualityGrade::Poor => 85,
-        QualityGrade::Standard => 100,
-        QualityGrade::Fine => 115,
-        QualityGrade::Exceptional => 130,
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BattleOutcome {
@@ -92,8 +52,8 @@ impl World {
     pub fn asset_combat_power(&self, asset: AssetId) -> Result<u64, SimError> {
         let a = self.assets.get(&asset).ok_or(SimError::UnknownAsset(asset))?;
         let design = self.designs.get(&a.design).ok_or(SimError::UnknownDesign(a.design))?;
-        let base = base_power(design.kind);
-        let power = base.saturating_mul(quality_multiplier_pct(a.quality)) / 100;
+        let base = self.balance.combat.power_by_kind(design.kind);
+        let power = base.saturating_mul(self.balance.combat.quality_multiplier_pct(a.quality)) / 100;
         Ok(power.saturating_mul(a.condition_pct as u64) / 100)
     }
 
@@ -150,12 +110,14 @@ impl World {
         // bonus just because nobody has fought over it recently.
         let entrenchment_pct = if self.locations[&site].controller == Some(defender) {
             let days_held = self.clock.day.saturating_sub(self.locations[&site].controlled_since);
-            days_held.saturating_mul(ENTRENCHMENT_BONUS_PCT_PER_DAY).min(ENTRENCHMENT_BONUS_PCT_MAX)
+            days_held
+                .saturating_mul(self.balance.combat.entrenchment_bonus_pct_per_day)
+                .min(self.balance.combat.entrenchment_bonus_pct_max)
         } else {
             0
         };
         let defended_power =
-            defender_power.saturating_mul(DEFENDER_BONUS_PCT + entrenchment_pct) / 100;
+            defender_power.saturating_mul(self.balance.combat.defender_bonus_pct + entrenchment_pct) / 100;
 
         let total = (attacker_power as u128 + defended_power as u128).max(1);
         let attacker_win_pct = ((attacker_power as u128 * 100) / total).min(100) as u8;
@@ -175,17 +137,19 @@ impl World {
         let mut winner_sorted = winner_assets.to_vec();
         winner_sorted.sort_by_key(|a| (self.asset_combat_power(*a).unwrap_or(0), a.0));
 
-        // A side that loses a battle loses at least one real unit — a 35%
+        // A side that loses a battle loses at least one real unit — a flat
         // attrition rate rounding down to zero against a lone defender
         // would make losing free, which is not the point of fighting.
-        let loser_losses_n = ((loser_sorted.len() as u64 * LOSER_ATTRITION_PCT / 100).max(1) as usize)
+        let loser_losses_n = ((loser_sorted.len() as u64 * self.balance.combat.loser_attrition_pct / 100).max(1)
+            as usize)
             .min(loser_sorted.len());
-        let winner_losses_n = (winner_sorted.len() as u64 * WINNER_ATTRITION_PCT / 100) as usize;
+        let winner_losses_n =
+            (winner_sorted.len() as u64 * self.balance.combat.winner_attrition_pct / 100) as usize;
 
         let mut captured = Vec::new();
         let mut loser_losses = Vec::new();
         for (i, &asset) in loser_sorted.iter().take(loser_losses_n).enumerate() {
-            if (i as u64 * 100 / loser_losses_n.max(1) as u64) < CAPTURE_FRACTION_PCT {
+            if (i as u64 * 100 / loser_losses_n.max(1) as u64) < self.balance.combat.capture_fraction_pct {
                 self.transfer_asset(asset, winner)?;
                 captured.push(asset);
             } else {

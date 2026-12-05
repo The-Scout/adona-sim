@@ -13,6 +13,7 @@
 
 use adona_sim::actors::{ActorKind, Credits};
 use adona_sim::assets::{AssetKind, AssetOrigin, ComponentCategory, ComponentSlot};
+use adona_sim::balance::BalanceConfig;
 use adona_sim::content::{TieredChainHandles, TieredChainSpec};
 use adona_sim::goods::{QualityGrade, UnitOfMeasure};
 use adona_sim::ids::{ActorId, CommodityId, DesignId, FactoryId, LocationId, ToeTemplateId};
@@ -42,6 +43,12 @@ pub struct WorldSeedFile {
     pub routes: Vec<RouteSeed>,
     pub factions: Vec<FactionSeed>,
     pub economy: EconomySeed,
+    /// Combat/population/production-quality tuning. Optional: a modder can
+    /// omit this entirely and get ADONA's own numbers (`BalanceConfig`'s
+    /// `Default`), or override any subset of fields to retune the game
+    /// without recompiling `adona-sim`.
+    #[serde(default)]
+    pub balance: BalanceConfig,
 }
 
 #[derive(Debug, Deserialize)]
@@ -149,7 +156,7 @@ struct MaterialChain<'a> {
 /// `generate_tiered_material_chain`) a hand-written scenario or a different
 /// project entirely would use — nothing is spawned outside it.
 pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
-    let mut w = World::new(seed.seed);
+    let mut w = World::new_with_balance(seed.seed, seed.balance.clone());
 
     // --- Material chains: generic engine machinery, ADONA-specific data ---
     let material_chains: Vec<MaterialChain> = seed

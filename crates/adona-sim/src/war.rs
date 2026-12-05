@@ -48,10 +48,20 @@ impl World {
             let mut owners: Vec<ActorId> = by_owner.keys().copied().collect();
             owners.sort();
 
-            let mut champion = owners[0];
-            let mut champion_assets = by_owner[&champion].clone();
-            for &challenger in &owners[1..] {
-                if champion_assets.is_empty() {
+            // The real site controller (if it's one of the owners actually
+            // present) defends and gets the home-ground bonus; every other
+            // owner is an attacker. Only when nobody present holds the site
+            // (contested/unclaimed ground) do we fall back to the lowest
+            // ActorId as a deterministic tie-break, matching the old
+            // behavior for that case only.
+            let controller = self.locations[&site].controller;
+            let initial_defender = controller.filter(|c| owners.contains(c)).unwrap_or(owners[0]);
+            let challengers: Vec<ActorId> = owners.iter().copied().filter(|&o| o != initial_defender).collect();
+
+            let mut defender = initial_defender;
+            let mut defender_assets = by_owner[&defender].clone();
+            for challenger in challengers {
+                if defender_assets.is_empty() {
                     break;
                 }
                 let mut challenger_assets = by_owner[&challenger].clone();
@@ -60,19 +70,19 @@ impl World {
                     continue;
                 }
                 let Ok(outcome) =
-                    self.resolve_battle(site, champion, &champion_assets, challenger, &challenger_assets)
+                    self.resolve_battle(site, challenger, &challenger_assets, defender, &defender_assets)
                 else {
                     continue;
                 };
                 let (winner, mut winner_assets) = if outcome.attacker_won {
-                    (champion, champion_assets.clone())
-                } else {
                     (challenger, challenger_assets.clone())
+                } else {
+                    (defender, defender_assets.clone())
                 };
                 let losses = if outcome.attacker_won { &outcome.attacker_losses } else { &outcome.defender_losses };
                 winner_assets.retain(|a| !losses.contains(a));
-                champion = winner;
-                champion_assets = winner_assets;
+                defender = winner;
+                defender_assets = winner_assets;
             }
         }
 

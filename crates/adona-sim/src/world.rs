@@ -9,6 +9,7 @@
 
 use crate::actors::Actor;
 use crate::assets::{ComponentDef, ComponentInstance, ComponentPlacement, ItemDesign, SerialAsset};
+use crate::balance::BalanceConfig;
 use crate::contracts::{Contract, ContractState};
 use crate::convoys::{Convoy, ConvoyState, Route};
 use crate::events::{Event, EventKind};
@@ -30,6 +31,11 @@ use std::collections::BTreeMap;
 pub struct World {
     pub seed: u64,
     pub clock: SimClock,
+    /// Tunable simulation-outcome numbers (combat, population, production
+    /// quality rolls) — see `balance` module docs. Part of `World`'s own
+    /// state (not just a build-time argument) because tick phases read it
+    /// every day, not just at world-build time.
+    pub balance: BalanceConfig,
     pub(crate) rng: SimRng,
     pub(crate) next_id: u64,
     pub(crate) next_event_seq: u64,
@@ -75,9 +81,18 @@ pub struct World {
 
 impl World {
     pub fn new(seed: u64) -> Self {
+        Self::new_with_balance(seed, BalanceConfig::default())
+    }
+
+    /// Build a world with caller-supplied balance tuning instead of ADONA's
+    /// own defaults — the config-struct-in entry point a different scenario
+    /// or project uses to retune combat/population/production numbers
+    /// without recompiling `adona-sim`.
+    pub fn new_with_balance(seed: u64, balance: BalanceConfig) -> Self {
         let mut w = World {
             seed,
             clock: SimClock::start(),
+            balance,
             rng: SimRng::new(seed),
             next_id: 0,
             next_event_seq: 0,

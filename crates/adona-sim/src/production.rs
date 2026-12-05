@@ -510,9 +510,9 @@ impl World {
     /// labor quality — not just a flat roll.
     fn roll_output_quality(&mut self) -> QualityGrade {
         let roll = self.rng.roll_percent();
-        if roll < 10 {
+        if roll < self.balance.production.poor_roll_below_pct {
             QualityGrade::Poor
-        } else if roll >= 90 {
+        } else if roll >= self.balance.production.fine_roll_at_or_above_pct {
             QualityGrade::Fine
         } else {
             QualityGrade::Standard

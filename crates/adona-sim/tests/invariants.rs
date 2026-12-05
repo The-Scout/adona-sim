@@ -916,6 +916,106 @@ fn battles_produce_real_losses_captures_and_territory_change() {
     assert!(w.check_invariants().is_empty());
 }
 
+/// Regression test for GitHub issue #13: `tick_faction_war` used to always
+/// assign the lowest-`ActorId` owner present as the attacker and everyone
+/// else as defender, regardless of who actually held the site — so the real
+/// controller could lose its home-ground bonus (and a real invader could
+/// wrongly receive one) purely from id ordering.
+#[test]
+fn territory_control_not_actor_id_determines_defender_role() {
+    use adona_sim::events::EventKind;
+
+    let mut w = World::new(31);
+    let karth = w.create_actor("Karth Directorate", ActorKind::Faction, 0);
+    let veyra = w.create_actor("Veyra Compact", ActorKind::Faction, 0);
+    let site = w.create_location("Shared Ground", LocationKind::Battlefield, (0, 0));
+    // Veyra holds the site despite having the higher ActorId: the old
+    // owners[0] tie-break would have wrongly made Karth the defender.
+    w.set_territory_controller(site, Some(veyra)).unwrap();
+
+    let mech_slots: Vec<_> = (0..5)
+        .map(|i| {
+            let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
+            ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+        })
+        .collect();
+    let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+
+    let make_formation = |w: &mut World, owner: ActorId, n: u32| -> FormationId {
+        let mut assets = Vec::new();
+        for _ in 0..n {
+            assets.push(
+                w.seed_asset(
+                    owner,
+                    design,
+                    site,
+                    QualityGrade::Standard,
+                    AssetOrigin::SeededHistorical { note: "line mech".into() },
+                    None,
+                )
+                .unwrap(),
+            );
+        }
+        let template =
+            w.define_toe_template("Ad Hoc", "line", vec![ToeSlot { role: "Line".into(), design, count: n }]);
+        w.try_assemble_formation(owner, template, "Ad Hoc Force", site).unwrap()
+    };
+    make_formation(&mut w, karth, 3);
+    make_formation(&mut w, veyra, 3);
+
+    let before = w.events().len();
+    w.tick();
+    let defender = w.events()[before..].iter().find_map(|e| match &e.kind {
+        EventKind::BattleResolved { defender, .. } => Some(*defender),
+        _ => None,
+    });
+    assert_eq!(
+        defender,
+        Some(veyra),
+        "the site's actual controller must be the defender, not whichever owner has the lower ActorId"
+    );
+    assert!(w.check_invariants().is_empty());
+}
+
+/// Proves `BalanceConfig` is actually load-bearing, not just structurally
+/// present: a caller-supplied combat number must change what
+/// `asset_combat_power` actually returns, not merely exist somewhere in the
+/// struct while the engine keeps using its own fixed numbers internally.
+#[test]
+fn custom_balance_config_actually_changes_combat_power() {
+    use adona_sim::balance::BalanceConfig;
+
+    let mut balance = BalanceConfig::default();
+    balance.combat.mech_power = 9_999;
+    let mut w = World::new_with_balance(7, balance);
+    let karth = w.create_actor("Karth Directorate", ActorKind::Faction, 0);
+    let site = w.create_location("Test Site", LocationKind::Battlefield, (0, 0));
+
+    let mech_slots: Vec<_> = (0..5)
+        .map(|i| {
+            let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
+            ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+        })
+        .collect();
+    let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+    let asset = w
+        .seed_asset(
+            karth,
+            design,
+            site,
+            QualityGrade::Standard,
+            AssetOrigin::SeededHistorical { note: "test".into() },
+            None,
+        )
+        .unwrap();
+
+    assert_eq!(
+        w.asset_combat_power(asset).unwrap(),
+        9_999,
+        "a caller-supplied BalanceConfig must actually drive combat power"
+    );
+}
+
 #[test]
 fn hostile_formations_sharing_a_site_fight_automatically_each_tick() {
     let mut w = World::new(11);
