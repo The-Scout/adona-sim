@@ -77,7 +77,11 @@ impl World {
 
     /// Withdraw a lot from a stockpile back to the open site.
     pub fn withdraw_lot(&mut self, lot: LotId) -> Result<(), SimError> {
-        let location = self.lots.get(&lot).ok_or(SimError::UnknownLot(lot))?.location;
+        let location = self
+            .lots
+            .get(&lot)
+            .ok_or(SimError::UnknownLot(lot))?
+            .location;
         let LocationRef::Stockpile(sp) = location else {
             return Err(SimError::InvalidState("lot is not in a stockpile".into()));
         };
@@ -90,14 +94,21 @@ impl World {
     }
 
     /// Deposit a serial asset into a stockpile.
-    pub fn deposit_asset(&mut self, asset: AssetId, stockpile: StockpileId) -> Result<(), SimError> {
+    pub fn deposit_asset(
+        &mut self,
+        asset: AssetId,
+        stockpile: StockpileId,
+    ) -> Result<(), SimError> {
         let sp = self
             .stockpiles
             .get(&stockpile)
             .ok_or(SimError::UnknownStockpile(stockpile))?
             .clone();
         let (owner, location) = {
-            let a = self.assets.get(&asset).ok_or(SimError::UnknownAsset(asset))?;
+            let a = self
+                .assets
+                .get(&asset)
+                .ok_or(SimError::UnknownAsset(asset))?;
             (a.owner, a.location)
         };
         if owner != sp.owner {

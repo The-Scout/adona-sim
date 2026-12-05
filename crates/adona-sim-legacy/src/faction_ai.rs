@@ -59,8 +59,21 @@ impl World {
             return Err(SimError::UnknownLocation(site));
         }
         let id = FactionGoalId(self.alloc());
-        self.faction_goals.insert(id, FactionGoal { id, owner, template, site });
-        self.push_event(EventKind::FactionGoalSet { goal: id, owner, template, site });
+        self.faction_goals.insert(
+            id,
+            FactionGoal {
+                id,
+                owner,
+                template,
+                site,
+            },
+        );
+        self.push_event(EventKind::FactionGoalSet {
+            goal: id,
+            owner,
+            template,
+            site,
+        });
         Ok(id)
     }
 
@@ -84,13 +97,20 @@ impl World {
             if lot.state != LotState::Active {
                 continue;
             }
-            *owned_by_owner_commodity.entry((lot.owner, lot.commodity)).or_insert(0) += lot.quantity;
+            *owned_by_owner_commodity
+                .entry((lot.owner, lot.commodity))
+                .or_insert(0) += lot.quantity;
             if let Some(site) = self.resolve_site(lot.location) {
-                lots_by_owner_site_commodity.entry((lot.owner, site, lot.commodity)).or_default().push((*lid, lot.quantity));
+                lots_by_owner_site_commodity
+                    .entry((lot.owner, site, lot.commodity))
+                    .or_default()
+                    .push((*lid, lot.quantity));
             }
         }
-        let mut global_orders_by_owner_commodity: std::collections::BTreeSet<(ActorId, CommodityId)> =
-            std::collections::BTreeSet::new();
+        let mut global_orders_by_owner_commodity: std::collections::BTreeSet<(
+            ActorId,
+            CommodityId,
+        )> = std::collections::BTreeSet::new();
         for o in self.buy_orders.values() {
             if o.scope == OrderScope::Global {
                 global_orders_by_owner_commodity.insert((o.buyer, o.commodity));
@@ -102,7 +122,11 @@ impl World {
                 continue;
             };
             for shortage in shortages {
-                if self.try_produce_toward_shortage(&goal, shortage.design, &lots_by_owner_site_commodity) {
+                if self.try_produce_toward_shortage(
+                    &goal,
+                    shortage.design,
+                    &lots_by_owner_site_commodity,
+                ) {
                     continue;
                 }
                 self.order_inputs_toward_shortage(
@@ -144,14 +168,20 @@ impl World {
         let candidate_factories: Vec<FactoryId> = self
             .factories
             .iter()
-            .filter(|(_, f)| f.owner == goal.owner && f.is_operational() && self.clock.day >= f.retooling_until)
+            .filter(|(_, f)| {
+                f.owner == goal.owner && f.is_operational() && self.clock.day >= f.retooling_until
+            })
             .map(|(id, _)| *id)
             .collect();
 
         for factory_id in candidate_factories {
             let factory_site = self.factories[&factory_id].site;
-            let Some(tooling) = self.factories[&factory_id].tooling else { continue };
-            let Some(tooling_design) = self.assets.get(&tooling).map(|a| a.design) else { continue };
+            let Some(tooling) = self.factories[&factory_id].tooling else {
+                continue;
+            };
+            let Some(tooling_design) = self.assets.get(&tooling).map(|a| a.design) else {
+                continue;
+            };
 
             let Some((recipe_id, recipe)) = self.recipes.iter().find(|(_, r)| {
                 matches!(&r.outputs, RecipeOutputs::SerialAssets { design: d, .. } if *d == design)
@@ -166,12 +196,17 @@ impl World {
             let mut offered: Vec<LotId> = Vec::new();
             let mut covered: BTreeMap<CommodityId, u64> = BTreeMap::new();
             for (commodity, _) in &recipe.inputs {
-                if let Some(matching) = lots_by_owner_site_commodity.get(&(goal.owner, factory_site, *commodity)) {
+                if let Some(matching) =
+                    lots_by_owner_site_commodity.get(&(goal.owner, factory_site, *commodity))
+                {
                     covered.insert(*commodity, matching.iter().map(|(_, qty)| qty).sum());
                     offered.extend(matching.iter().map(|(lid, _)| *lid));
                 }
             }
-            let has_enough = recipe.inputs.iter().all(|(c, qty)| covered.get(c).copied().unwrap_or(0) >= *qty);
+            let has_enough = recipe
+                .inputs
+                .iter()
+                .all(|(c, qty)| covered.get(c).copied().unwrap_or(0) >= *qty);
             if !has_enough {
                 continue;
             }
@@ -206,19 +241,32 @@ impl World {
         };
 
         for (commodity, required_qty) in recipe.inputs.clone() {
-            let owned = owned_by_owner_commodity.get(&(goal.owner, commodity)).copied().unwrap_or(0);
+            let owned = owned_by_owner_commodity
+                .get(&(goal.owner, commodity))
+                .copied()
+                .unwrap_or(0);
             if owned >= required_qty {
                 continue;
             }
             if global_orders_by_owner_commodity.contains(&(goal.owner, commodity)) {
                 continue;
             }
-            let Some(def) = self.commodities.get(&commodity) else { continue };
-            let reference = self.price_index_anywhere(commodity).unwrap_or(def.base_price);
+            let Some(def) = self.commodities.get(&commodity) else {
+                continue;
+            };
+            let reference = self
+                .price_index_anywhere(commodity)
+                .unwrap_or(def.base_price);
             let limit: Credits = reference.saturating_mul(115) / 100;
             let missing = required_qty.saturating_sub(owned);
-            if let Ok(order) = self.place_buy_order(goal.owner, OrderScope::Global, commodity, missing, limit) {
-                self.push_event(EventKind::FactionProcurementOrdered { goal: goal.id, order, commodity });
+            if let Ok(order) =
+                self.place_buy_order(goal.owner, OrderScope::Global, commodity, missing, limit)
+            {
+                self.push_event(EventKind::FactionProcurementOrdered {
+                    goal: goal.id,
+                    order,
+                    commodity,
+                });
             }
         }
     }
@@ -253,7 +301,9 @@ impl World {
     pub(crate) fn tick_faction_deployment(&mut self) {
         let mut by_site: BTreeMap<(ActorId, LocationId), Vec<FormationId>> = BTreeMap::new();
         for (fid, formation) in &self.formations {
-            let Some(at) = formation.current_site() else { continue };
+            let Some(at) = formation.current_site() else {
+                continue;
+            };
             let owner = formation.owner;
             if self.locations.get(&at).and_then(|l| l.controller) != Some(owner) {
                 continue;
@@ -263,7 +313,12 @@ impl World {
 
         for ((owner, at), mut formations) in by_site {
             formations.sort();
-            let mut routes: Vec<Route> = self.routes.values().filter(|r| r.from == at).cloned().collect();
+            let mut routes: Vec<Route> = self
+                .routes
+                .values()
+                .filter(|r| r.from == at)
+                .cloned()
+                .collect();
             routes.sort_by_key(|r| r.id);
             let is_frontline = routes
                 .iter()

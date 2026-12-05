@@ -55,7 +55,9 @@ pub struct ToeShortage {
 /// at any site, cannot fight until it arrives — mirrors [`crate::convoys::ConvoyState`]).
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum FormationState {
-    Stationed { at: LocationId },
+    Stationed {
+        at: LocationId,
+    },
     EnRoute {
         route: RouteId,
         departed_day: u64,
@@ -139,7 +141,10 @@ impl World {
             if asset.owner != owner {
                 continue;
             }
-            if matches!(asset.location, LocationRef::Formation(_) | LocationRef::Convoy(_)) {
+            if matches!(
+                asset.location,
+                LocationRef::Formation(_) | LocationRef::Convoy(_)
+            ) {
                 continue;
             }
             if self.resolve_site(asset.location) != Some(site) {
@@ -152,7 +157,9 @@ impl World {
         let mut shortages: Vec<ToeShortage> = Vec::new();
         for slot in &template.slots {
             let taken: Vec<AssetId> = match free_by_design.get_mut(&slot.design) {
-                Some(available) => available.drain(..(slot.count as usize).min(available.len())).collect(),
+                Some(available) => available
+                    .drain(..(slot.count as usize).min(available.len()))
+                    .collect(),
                 None => Vec::new(),
             };
             let found = taken.len() as u32;
@@ -213,7 +220,11 @@ impl World {
     /// formation must be at the route's origin; it becomes untargetable by
     /// combat and unable to receive march/assemble orders until it arrives
     /// (mirrors [`World::depart_convoy`]).
-    pub fn order_formation_march(&mut self, formation: FormationId, route: RouteId) -> Result<(), SimError> {
+    pub fn order_formation_march(
+        &mut self,
+        formation: FormationId,
+        route: RouteId,
+    ) -> Result<(), SimError> {
         let at = self
             .formations
             .get(&formation)
@@ -235,7 +246,11 @@ impl World {
             departed_day,
             arrives_day,
         };
-        self.push_event(EventKind::FormationMarchOrdered { formation, route, arrives_day });
+        self.push_event(EventKind::FormationMarchOrdered {
+            formation,
+            route,
+            arrives_day,
+        });
         Ok(())
     }
 
@@ -247,9 +262,9 @@ impl World {
             .formations
             .iter()
             .filter_map(|(id, f)| match f.state {
-                FormationState::EnRoute { route, arrives_day, .. } if arrives_day <= today => {
-                    self.routes.get(&route).map(|r| (*id, r.to))
-                }
+                FormationState::EnRoute {
+                    route, arrives_day, ..
+                } if arrives_day <= today => self.routes.get(&route).map(|r| (*id, r.to)),
                 _ => None,
             })
             .collect();
@@ -280,7 +295,10 @@ impl World {
             if asset.owner != owner {
                 continue;
             }
-            if matches!(asset.location, LocationRef::Formation(_) | LocationRef::Convoy(_)) {
+            if matches!(
+                asset.location,
+                LocationRef::Formation(_) | LocationRef::Convoy(_)
+            ) {
                 continue;
             }
             if self.resolve_site(asset.location) != Some(site) {

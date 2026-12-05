@@ -48,9 +48,10 @@ fn setup_camera(mut commands: Commands) {
 /// moddable data file, not hardcoded Rust — and build a `World` from it.
 fn load_seeded_world() -> World {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/world_seed.json");
-    let data = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read world seed {path:?}: {e}"));
-    let file: seed::WorldSeedFile =
-        serde_json::from_str(&data).unwrap_or_else(|e| panic!("failed to parse world seed {path:?}: {e}"));
+    let data = std::fs::read_to_string(&path)
+        .unwrap_or_else(|e| panic!("failed to read world seed {path:?}: {e}"));
+    let file: seed::WorldSeedFile = serde_json::from_str(&data)
+        .unwrap_or_else(|e| panic!("failed to parse world seed {path:?}: {e}"));
     seed::build_world(&file).unwrap_or_else(|e| panic!("failed to build seeded world: {e}"))
 }
 
@@ -79,7 +80,10 @@ fn location_radius(kind: LocationKind) -> f32 {
 /// ground are visible as separate marks (the setup for the automatic
 /// ant-sim clash).
 fn formation_marker_offset(index: usize) -> Vec2 {
-    Vec2::new(-20.0 + (index as f32 % 3.0) * 10.0, -20.0 - (index as f32 / 3.0).floor() * 10.0)
+    Vec2::new(
+        -20.0 + (index as f32 % 3.0) * 10.0,
+        -20.0 - (index as f32 / 3.0).floor() * 10.0,
+    )
 }
 
 /// A convoy's current world position, whether sitting at a site or
@@ -91,7 +95,11 @@ fn convoy_marker_pos(w: &World, convoy: &Convoy) -> Option<Vec2> {
         ConvoyState::Forming { at } | ConvoyState::Arrived { at } => {
             Some(map_pos(w.location(at)?.position) + Vec2::new(0.0, 20.0))
         }
-        ConvoyState::EnRoute { route, departed_day, arrives_day } => {
+        ConvoyState::EnRoute {
+            route,
+            departed_day,
+            arrives_day,
+        } => {
             let r = w.route(route)?;
             let from = w.location(r.from)?;
             let to = w.location(r.to)?;
@@ -108,22 +116,33 @@ fn draw_map(sim: Res<SimWorld>, mut gizmos: Gizmos) {
 
     // Routes as faint lines between the sites they connect.
     for route in w.routes_iter() {
-        let (Some(from), Some(to)) = (w.location(route.from), w.location(route.to)) else { continue };
-        gizmos.line_2d(map_pos(from.position), map_pos(to.position), Color::srgba(0.5, 0.5, 0.5, 0.4));
+        let (Some(from), Some(to)) = (w.location(route.from), w.location(route.to)) else {
+            continue;
+        };
+        gizmos.line_2d(
+            map_pos(from.position),
+            map_pos(to.position),
+            Color::srgba(0.5, 0.5, 0.5, 0.4),
+        );
     }
 
     // Sites: a circle colored by controller, sized a little larger for
     // cities than outposts.
     for loc in w.locations_iter() {
         let pos = map_pos(loc.position);
-        let color = loc.controller.map(actor_color).unwrap_or(Color::srgb(0.4, 0.4, 0.4));
+        let color = loc
+            .controller
+            .map(actor_color)
+            .unwrap_or(Color::srgb(0.4, 0.4, 0.4));
         gizmos.circle_2d(pos, location_radius(loc.kind), color);
     }
 
     // Convoys: a small marker at their site, or interpolated along the
     // route while en route.
     for convoy in w.convoys_iter() {
-        let Some(pos) = convoy_marker_pos(w, convoy) else { continue };
+        let Some(pos) = convoy_marker_pos(w, convoy) else {
+            continue;
+        };
         gizmos.circle_2d(pos, 5.0, actor_color(convoy.owner));
     }
 
@@ -152,7 +171,9 @@ fn cursor_world_pos(
 }
 
 fn actor_name(w: &World, id: ActorId) -> String {
-    w.actor(id).map(|a| a.name.clone()).unwrap_or_else(|| format!("actor {id}"))
+    w.actor(id)
+        .map(|a| a.name.clone())
+        .unwrap_or_else(|| format!("actor {id}"))
 }
 
 fn formation_tooltip(ui: &mut egui::Ui, w: &World, formation: &Formation) {
@@ -166,13 +187,20 @@ fn formation_tooltip(ui: &mut egui::Ui, w: &World, formation: &Formation) {
     // manufactured by the faction's own production chain versus pre-war
     // stock — real provenance, not a decorative label, and the most direct
     // way to see the new economy actually producing something in the GUI.
-    let mut by_design: std::collections::BTreeMap<String, (u32, u32)> = std::collections::BTreeMap::new();
+    let mut by_design: std::collections::BTreeMap<String, (u32, u32)> =
+        std::collections::BTreeMap::new();
     for &asset_id in &formation.assets {
         if let Some(asset) = w.asset(asset_id) {
-            let name = w.design(asset.design).map(|d| d.name.clone()).unwrap_or_else(|| "unknown design".into());
+            let name = w
+                .design(asset.design)
+                .map(|d| d.name.clone())
+                .unwrap_or_else(|| "unknown design".into());
             let entry = by_design.entry(name).or_insert((0, 0));
             entry.0 += 1;
-            if matches!(asset.origin, adona_sim::assets::AssetOrigin::Manufactured { .. }) {
+            if matches!(
+                asset.origin,
+                adona_sim::assets::AssetOrigin::Manufactured { .. }
+            ) {
                 entry.1 += 1;
             }
         }
@@ -204,10 +232,16 @@ fn convoy_tooltip(ui: &mut egui::Ui, w: &World, convoy: &Convoy) {
         ConvoyState::Arrived { .. } => {
             ui.label("arrived");
         }
-        ConvoyState::EnRoute { departed_day, arrives_day, .. } => {
+        ConvoyState::EnRoute {
+            departed_day,
+            arrives_day,
+            ..
+        } => {
             let span = (arrives_day - departed_day).max(1) as f32;
             let progress = ((w.today() - departed_day) as f32 / span * 100.0).clamp(0.0, 100.0);
-            ui.label(format!("en route, {progress:.0}% (arrives day {arrives_day})"));
+            ui.label(format!(
+                "en route, {progress:.0}% (arrives day {arrives_day})"
+            ));
         }
         ConvoyState::Disbanded => {
             ui.label("disbanded");
@@ -215,16 +249,26 @@ fn convoy_tooltip(ui: &mut egui::Ui, w: &World, convoy: &Convoy) {
     }
     ui.label(format!("vehicles: {}", convoy.vehicles.len()));
     ui.label(format!("guards: {}", convoy.guards.len()));
-    ui.label(format!("cargo: {} lots, {} assets", convoy.cargo_lots.len(), convoy.cargo_assets.len()));
+    ui.label(format!(
+        "cargo: {} lots, {} assets",
+        convoy.cargo_lots.len(),
+        convoy.cargo_assets.len()
+    ));
 }
 
 fn location_tooltip(ui: &mut egui::Ui, w: &World, loc: &adona_sim::locations::Location) {
     ui.strong(&loc.name);
     ui.label(format!("{:?}", loc.kind));
-    let owner = loc.controller.map(|id| actor_name(w, id)).unwrap_or_else(|| "unclaimed".into());
+    let owner = loc
+        .controller
+        .map(|id| actor_name(w, id))
+        .unwrap_or_else(|| "unclaimed".into());
     ui.label(format!("controlled by: {owner}"));
     if loc.population > 0 {
-        ui.label(format!("population: {} (unrest {}%)", loc.population, loc.unrest_pct));
+        ui.label(format!(
+            "population: {} (unrest {}%)",
+            loc.population, loc.unrest_pct
+        ));
     }
     if let Some(reserves) = loc.mine_reserves {
         match reserves {
@@ -262,12 +306,17 @@ fn hover_tooltip(
     mut contexts: EguiContexts,
 ) {
     let w = &sim.0;
-    let Some(cursor) = cursor_world_pos(&windows, &camera_q) else { return };
+    let Some(cursor) = cursor_world_pos(&windows, &camera_q) else {
+        return;
+    };
     let ctx = contexts.ctx_mut();
-    let tooltip_layer = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("adona_hover_layer"));
+    let tooltip_layer =
+        egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("adona_hover_layer"));
 
     for (i, formation) in w.formations_iter().enumerate() {
-        let Some(at) = formation.current_site() else { continue };
+        let Some(at) = formation.current_site() else {
+            continue;
+        };
         let Some(loc) = w.location(at) else { continue };
         let pos = map_pos(loc.position) + formation_marker_offset(i);
         if cursor.distance(pos) <= 8.0 {
@@ -279,7 +328,9 @@ fn hover_tooltip(
     }
 
     for convoy in w.convoys_iter() {
-        let Some(pos) = convoy_marker_pos(w, convoy) else { continue };
+        let Some(pos) = convoy_marker_pos(w, convoy) else {
+            continue;
+        };
         if cursor.distance(pos) <= 6.0 {
             egui::show_tooltip_at_pointer(ctx, tooltip_layer, egui::Id::new("adona_hover"), |ui| {
                 convoy_tooltip(ui, w, convoy);
@@ -322,43 +373,48 @@ fn ui_panels(mut contexts: EguiContexts, mut sim: ResMut<SimWorld>) {
         });
     });
 
-    egui::SidePanel::right("panel").min_width(360.0).show(ctx, |ui| {
-        egui::ScrollArea::vertical().show(ui, |ui| {
-            ui.heading("Actors");
-            let actors: Vec<Actor> = sim.0.actors_iter().cloned().collect();
-            for actor in &actors {
-                ui.label(format!("{}: {} cr", actor.name, actor.treasury));
-            }
+    egui::SidePanel::right("panel")
+        .min_width(360.0)
+        .show(ctx, |ui| {
+            egui::ScrollArea::vertical().show(ui, |ui| {
+                ui.heading("Actors");
+                let actors: Vec<Actor> = sim.0.actors_iter().cloned().collect();
+                for actor in &actors {
+                    ui.label(format!("{}: {} cr", actor.name, actor.treasury));
+                }
 
-            ui.separator();
-            ui.heading("Territory");
-            for loc in sim.0.locations_iter() {
-                let owner = loc
-                    .controller
-                    .and_then(|id| sim.0.actor(id))
-                    .map(|a| a.name.clone())
-                    .unwrap_or_else(|| "unclaimed".to_string());
-                ui.label(format!("{}: {} (pop {}, unrest {}%)", loc.name, owner, loc.population, loc.unrest_pct));
-            }
+                ui.separator();
+                ui.heading("Territory");
+                for loc in sim.0.locations_iter() {
+                    let owner = loc
+                        .controller
+                        .and_then(|id| sim.0.actor(id))
+                        .map(|a| a.name.clone())
+                        .unwrap_or_else(|| "unclaimed".to_string());
+                    ui.label(format!(
+                        "{}: {} (pop {}, unrest {}%)",
+                        loc.name, owner, loc.population, loc.unrest_pct
+                    ));
+                }
 
-            ui.separator();
-            ui.heading("Contracts");
-            for c in sim.0.contracts_iter() {
-                let state = match &c.state {
-                    ContractState::Open => "open".to_string(),
-                    ContractState::Accepted { by } => format!("accepted by {by}"),
-                    ContractState::Completed { by } => format!("completed by {by}"),
-                    ContractState::Failed => "failed".to_string(),
-                    ContractState::Cancelled => "cancelled".to_string(),
-                };
-                ui.label(format!("{} — {} — {} cr", c.id, state, c.escrowed_payment));
-            }
+                ui.separator();
+                ui.heading("Contracts");
+                for c in sim.0.contracts_iter() {
+                    let state = match &c.state {
+                        ContractState::Open => "open".to_string(),
+                        ContractState::Accepted { by } => format!("accepted by {by}"),
+                        ContractState::Completed { by } => format!("completed by {by}"),
+                        ContractState::Failed => "failed".to_string(),
+                        ContractState::Cancelled => "cancelled".to_string(),
+                    };
+                    ui.label(format!("{} — {} — {} cr", c.id, state, c.escrowed_payment));
+                }
 
-            ui.separator();
-            ui.heading("Recent Events");
-            for event in sim.0.events().iter().rev().take(40) {
-                ui.label(format!("day {}: {:?}", event.day, event.kind));
-            }
+                ui.separator();
+                ui.heading("Recent Events");
+                for event in sim.0.events().iter().rev().take(40) {
+                    ui.label(format!("day {}: {:?}", event.day, event.kind));
+                }
+            });
         });
-    });
 }

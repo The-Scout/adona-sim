@@ -120,7 +120,9 @@ impl World {
             return Err(SimError::UnknownLocation(at));
         }
         if vehicles.is_empty() {
-            return Err(SimError::InvalidState("a convoy needs at least one vehicle".into()));
+            return Err(SimError::InvalidState(
+                "a convoy needs at least one vehicle".into(),
+            ));
         }
         for &v in vehicles {
             let kind = self.asset_kind(v)?;
@@ -203,9 +205,16 @@ impl World {
     }
 
     /// Load a serial asset aboard as cargo.
-    pub fn load_asset_onto_convoy(&mut self, convoy: ConvoyId, asset: AssetId) -> Result<(), SimError> {
+    pub fn load_asset_onto_convoy(
+        &mut self,
+        convoy: ConvoyId,
+        asset: AssetId,
+    ) -> Result<(), SimError> {
         let (owner, at) = self.convoy_site(convoy)?;
-        let a = self.assets.get(&asset).ok_or(SimError::UnknownAsset(asset))?;
+        let a = self
+            .assets
+            .get(&asset)
+            .ok_or(SimError::UnknownAsset(asset))?;
         if a.owner != owner {
             return Err(SimError::NotOwner { actor: a.owner });
         }
@@ -213,10 +222,16 @@ impl World {
             return Err(SimError::NotColocated);
         }
         if matches!(a.location, LocationRef::Convoy(_)) {
-            return Err(SimError::InvalidState("asset is already aboard a convoy".into()));
+            return Err(SimError::InvalidState(
+                "asset is already aboard a convoy".into(),
+            ));
         }
         self.move_asset_raw(asset, LocationRef::Convoy(convoy))?;
-        self.convoys.get_mut(&convoy).unwrap().cargo_assets.push(asset);
+        self.convoys
+            .get_mut(&convoy)
+            .unwrap()
+            .cargo_assets
+            .push(asset);
         self.push_event(EventKind::CargoAssetLoaded { convoy, asset });
         Ok(())
     }
@@ -252,7 +267,9 @@ impl World {
         let (_, at) = self.convoy_site(convoy)?;
         let c = self.convoys.get_mut(&convoy).unwrap();
         let Some(pos) = c.cargo_lots.iter().position(|l| *l == lot) else {
-            return Err(SimError::InvalidState("lot is not aboard this convoy".into()));
+            return Err(SimError::InvalidState(
+                "lot is not aboard this convoy".into(),
+            ));
         };
         c.cargo_lots.remove(pos);
         self.move_lot_raw(lot, LocationRef::Site(at))?;
@@ -265,7 +282,9 @@ impl World {
         let (_, at) = self.convoy_site(convoy)?;
         let c = self.convoys.get_mut(&convoy).unwrap();
         let Some(pos) = c.cargo_assets.iter().position(|a| *a == asset) else {
-            return Err(SimError::InvalidState("asset is not aboard this convoy".into()));
+            return Err(SimError::InvalidState(
+                "asset is not aboard this convoy".into(),
+            ));
         };
         c.cargo_assets.remove(pos);
         self.move_asset_raw(asset, LocationRef::Site(at))?;
@@ -307,7 +326,9 @@ impl World {
             .convoys
             .iter()
             .filter_map(|(id, c)| match c.state {
-                ConvoyState::EnRoute { route, .. } => self.routes.get(&route).map(|r| (*id, r.from)),
+                ConvoyState::EnRoute { route, .. } => {
+                    self.routes.get(&route).map(|r| (*id, r.from))
+                }
                 _ => None,
             })
             .collect();
@@ -332,9 +353,9 @@ impl World {
             .convoys
             .iter()
             .filter_map(|(id, c)| match c.state {
-                ConvoyState::EnRoute { route, arrives_day, .. } if arrives_day <= today => {
-                    self.routes.get(&route).map(|r| (*id, r.to))
-                }
+                ConvoyState::EnRoute {
+                    route, arrives_day, ..
+                } if arrives_day <= today => self.routes.get(&route).map(|r| (*id, r.to)),
                 _ => None,
             })
             .collect();

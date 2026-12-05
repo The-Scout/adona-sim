@@ -26,7 +26,10 @@ use std::collections::{BTreeMap, BTreeSet};
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum RecipeOutputs {
     /// Bulk output as a provenance-bearing lot.
-    Commodity { commodity: CommodityId, quantity: u64 },
+    Commodity {
+        commodity: CommodityId,
+        quantity: u64,
+    },
     /// Serial output: individual assets of an exact design.
     SerialAssets { design: DesignId, count: u32 },
     /// Component output: loose component instances.
@@ -192,7 +195,10 @@ impl World {
             return Err(SimError::InvalidAssetKind(tooling));
         }
         let (owner, location) = {
-            let a = self.assets.get(&tooling).ok_or(SimError::UnknownAsset(tooling))?;
+            let a = self
+                .assets
+                .get(&tooling)
+                .ok_or(SimError::UnknownAsset(tooling))?;
             (a.owner, a.location)
         };
         if owner != f.owner {
@@ -209,7 +215,12 @@ impl World {
         entry.tooling = Some(tooling);
         entry.last_retool_cost = Some(cost);
         entry.retooling_until = retooling_until;
-        self.push_event(EventKind::ToolingInstalled { factory, tooling, cost, retooling_until });
+        self.push_event(EventKind::ToolingInstalled {
+            factory,
+            tooling,
+            cost,
+            retooling_until,
+        });
         Ok(())
     }
 
@@ -275,22 +286,25 @@ impl World {
         }
 
         if let Some(required) = recipe.required_tooling_design {
-            let tooling = factory
-                .tooling
-                .ok_or(SimError::ToolingMismatch { factory: factory_id })?;
+            let tooling = factory.tooling.ok_or(SimError::ToolingMismatch {
+                factory: factory_id,
+            })?;
             let tooling_design = self
                 .assets
                 .get(&tooling)
                 .ok_or(SimError::UnknownAsset(tooling))?
                 .design;
             if tooling_design != required {
-                return Err(SimError::ToolingMismatch { factory: factory_id });
+                return Err(SimError::ToolingMismatch {
+                    factory: factory_id,
+                });
             }
         }
 
         // Plan the takes first so a failed start consumes nothing.
         let mut takes: Vec<(LotId, u64)> = Vec::new();
-        let mut remaining_by_lot: std::collections::BTreeMap<LotId, u64> = std::collections::BTreeMap::new();
+        let mut remaining_by_lot: std::collections::BTreeMap<LotId, u64> =
+            std::collections::BTreeMap::new();
         for &lot_id in offered {
             let l = self.lots.get(&lot_id).ok_or(SimError::UnknownLot(lot_id))?;
             if l.state != LotState::Active {
@@ -335,7 +349,8 @@ impl World {
         // already spoken for, cheapest (lowest tier) first so a factory
         // doesn't burn its best stock when cheaper stock already satisfies
         // the requirement.
-        let mut used_components: std::collections::BTreeSet<ComponentId> = std::collections::BTreeSet::new();
+        let mut used_components: std::collections::BTreeSet<ComponentId> =
+            std::collections::BTreeSet::new();
         let mut component_takes: Vec<ComponentId> = Vec::new();
         for requirement in &recipe.component_inputs {
             let mut candidates: Vec<ComponentId> = Vec::new();
@@ -353,13 +368,18 @@ impl World {
                     continue;
                 }
                 match c.placement {
-                    ComponentPlacement::Loose(loc) if self.resolve_site(loc) == Some(factory.site) => {}
+                    ComponentPlacement::Loose(loc)
+                        if self.resolve_site(loc) == Some(factory.site) => {}
                     _ => continue,
                 }
                 candidates.push(comp_id);
             }
             candidates.sort_by_key(|id| {
-                let tier = self.components.get(id).and_then(|c| self.component_defs.get(&c.def)).map(|d| d.tier);
+                let tier = self
+                    .components
+                    .get(id)
+                    .and_then(|c| self.component_defs.get(&c.def))
+                    .map(|d| d.tier);
                 (tier, *id)
             });
             let take_n = requirement.count as usize;
@@ -393,7 +413,8 @@ impl World {
             consumed.push(victim);
         }
         for &comp_id in &component_takes {
-            self.components.get_mut(&comp_id).unwrap().placement = ComponentPlacement::Consumed(job_id);
+            self.components.get_mut(&comp_id).unwrap().placement =
+                ComponentPlacement::Consumed(job_id);
         }
 
         let started_day = self.clock.day;
@@ -441,7 +462,10 @@ impl World {
             let mut output_components = Vec::new();
 
             match recipe.outputs {
-                RecipeOutputs::Commodity { commodity, quantity } => {
+                RecipeOutputs::Commodity {
+                    commodity,
+                    quantity,
+                } => {
                     let quality = self.roll_output_quality();
                     // Failure to create an output here would be a corrupted
                     // world (inputs were already validated); surface loudly.
@@ -543,7 +567,10 @@ impl World {
     ) -> Option<(Vec<LotId>, Vec<ComponentId>)> {
         let mut lot_ids: Vec<LotId> = Vec::new();
         for (commodity, required) in &recipe.inputs {
-            let matching = lots_by_commodity.get(commodity).map(Vec::as_slice).unwrap_or(&[]);
+            let matching = lots_by_commodity
+                .get(commodity)
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
             // Offer only as many lots (in id order) as it takes to cover
             // the requirement. `start_production` draws from offered lots
             // in exactly this order and stops once the requirement is met,
@@ -569,7 +596,14 @@ impl World {
             let mut candidates: Vec<ComponentId> = requirement
                 .accepts
                 .iter()
-                .flat_map(|def| components_by_def.get(def).map(Vec::as_slice).unwrap_or(&[]).iter().copied())
+                .flat_map(|def| {
+                    components_by_def
+                        .get(def)
+                        .map(Vec::as_slice)
+                        .unwrap_or(&[])
+                        .iter()
+                        .copied()
+                })
                 .filter(|id| !used.contains(id))
                 .collect();
             if candidates.len() < requirement.count as usize {
@@ -620,22 +654,38 @@ impl World {
 
         // Only (owner, site) pairs with an idle factory need an inventory;
         // stock nobody can currently process is skipped entirely.
-        let mut inventories: BTreeMap<(ActorId, LocationId), SiteInventory> =
-            idle.iter().map(|(_, owner, site, _)| ((*owner, *site), SiteInventory::default())).collect();
+        let mut inventories: BTreeMap<(ActorId, LocationId), SiteInventory> = idle
+            .iter()
+            .map(|(_, owner, site, _)| ((*owner, *site), SiteInventory::default()))
+            .collect();
         for (id, l) in &self.lots {
             if l.state != LotState::Active {
                 continue;
             }
-            let Some(site) = self.resolve_site(l.location) else { continue };
+            let Some(site) = self.resolve_site(l.location) else {
+                continue;
+            };
             if let Some(inventory) = inventories.get_mut(&(l.owner, site)) {
-                inventory.lots_by_commodity.entry(l.commodity).or_default().push((*id, l.quantity));
+                inventory
+                    .lots_by_commodity
+                    .entry(l.commodity)
+                    .or_default()
+                    .push((*id, l.quantity));
             }
         }
         for (id, c) in &self.components {
-            let ComponentPlacement::Loose(loc) = c.placement else { continue };
-            let Some(site) = self.resolve_site(loc) else { continue };
+            let ComponentPlacement::Loose(loc) = c.placement else {
+                continue;
+            };
+            let Some(site) = self.resolve_site(loc) else {
+                continue;
+            };
             if let Some(inventory) = inventories.get_mut(&(c.owner, site)) {
-                inventory.components_by_def.entry(c.def).or_default().push(*id);
+                inventory
+                    .components_by_def
+                    .entry(c.def)
+                    .or_default()
+                    .push(*id);
             }
         }
 
@@ -648,10 +698,14 @@ impl World {
 
             let mut best: Option<AutoProductionCandidate> = None;
             for (recipe_id, recipe) in &self.recipes {
-                if recipe.required_tooling_design.is_some() && recipe.required_tooling_design != tooling_design {
+                if recipe.required_tooling_design.is_some()
+                    && recipe.required_tooling_design != tooling_design
+                {
                     continue;
                 }
-                let Some((lots, comps)) = self.recipe_offer_from_inventory(recipe, lots_by_commodity, components_by_def) else {
+                let Some((lots, comps)) =
+                    self.recipe_offer_from_inventory(recipe, lots_by_commodity, components_by_def)
+                else {
                     continue;
                 };
                 let is_tooled_recipe = recipe.required_tooling_design.is_some();
@@ -670,9 +724,11 @@ impl World {
                 // never actually producing a component or a finished asset.
                 let tier_rank: u8 = match &recipe.outputs {
                     RecipeOutputs::SerialAssets { .. } => u8::MAX,
-                    RecipeOutputs::Commodity { commodity, .. } => {
-                        self.commodities.get(commodity).map(|c| c.tier.saturating_sub(1)).unwrap_or(0)
-                    }
+                    RecipeOutputs::Commodity { commodity, .. } => self
+                        .commodities
+                        .get(commodity)
+                        .map(|c| c.tier.saturating_sub(1))
+                        .unwrap_or(0),
                     RecipeOutputs::Components { def, .. } => {
                         self.component_defs.get(def).map(|d| d.tier).unwrap_or(0)
                     }
@@ -688,22 +744,41 @@ impl World {
                 let backlog: u64 = recipe
                     .inputs
                     .iter()
-                    .map(|(commodity, _)| lots_by_commodity.get(commodity).map(|v| v.iter().map(|(_, qty)| qty).sum()).unwrap_or(0))
+                    .map(|(commodity, _)| {
+                        lots_by_commodity
+                            .get(commodity)
+                            .map(|v| v.iter().map(|(_, qty)| qty).sum())
+                            .unwrap_or(0)
+                    })
                     .sum();
                 let is_better = match &best {
                     None => true,
                     Some((b_tooled, b_tier, b_backlog, b_id, ..)) => {
                         (is_tooled_recipe, tier_rank, backlog) > (*b_tooled, *b_tier, *b_backlog)
-                            || ((is_tooled_recipe, tier_rank, backlog) == (*b_tooled, *b_tier, *b_backlog) && recipe_id < b_id)
+                            || ((is_tooled_recipe, tier_rank, backlog)
+                                == (*b_tooled, *b_tier, *b_backlog)
+                                && recipe_id < b_id)
                     }
                 };
                 if is_better {
-                    best = Some((is_tooled_recipe, tier_rank, backlog, *recipe_id, lots, comps));
+                    best = Some((
+                        is_tooled_recipe,
+                        tier_rank,
+                        backlog,
+                        *recipe_id,
+                        lots,
+                        comps,
+                    ));
                 }
             }
 
-            let Some((_, _, _, recipe_id, lots, comps)) = best else { continue };
-            if self.start_production(factory_id, recipe_id, &lots, &comps).is_err() {
+            let Some((_, _, _, recipe_id, lots, comps)) = best else {
+                continue;
+            };
+            if self
+                .start_production(factory_id, recipe_id, &lots, &comps)
+                .is_err()
+            {
                 continue;
             }
             // The job just consumed real stock that the next idle factory
@@ -711,7 +786,9 @@ impl World {
             // in this tick's snapshot. Re-read only the lots and components
             // that were offered: consumption never adds anything to a site's
             // open inventory, it only shrinks or removes what was offered.
-            let inventory = inventories.get_mut(&(owner, site)).expect("inserted above for every idle factory");
+            let inventory = inventories
+                .get_mut(&(owner, site))
+                .expect("inserted above for every idle factory");
             let offered_lots: BTreeSet<LotId> = lots.into_iter().collect();
             for entries in inventory.lots_by_commodity.values_mut() {
                 entries.retain_mut(|(id, qty)| {
@@ -731,7 +808,10 @@ impl World {
             for entries in inventory.components_by_def.values_mut() {
                 entries.retain(|id| {
                     !offered_components.contains(id)
-                        || matches!(self.components.get(id).map(|c| &c.placement), Some(ComponentPlacement::Loose(_)))
+                        || matches!(
+                            self.components.get(id).map(|c| &c.placement),
+                            Some(ComponentPlacement::Loose(_))
+                        )
                 });
             }
         }

@@ -4,7 +4,9 @@
 //! escrowed money, TO&E from real assets, immutable intel, and determinism.
 
 use adona_sim_legacy::actors::ActorKind;
-use adona_sim_legacy::assets::{AssetKind, AssetOrigin, ComponentCategory, ComponentPlacement, ComponentSlot};
+use adona_sim_legacy::assets::{
+    AssetKind, AssetOrigin, ComponentCategory, ComponentPlacement, ComponentSlot,
+};
 use adona_sim_legacy::contracts::{ContractObjective, ContractState, ContractTarget, SalvageTerms};
 use adona_sim_legacy::convoys::ConvoyState;
 use adona_sim_legacy::goods::{LegalStatus, LotOrigin, LotState, QualityGrade, UnitOfMeasure};
@@ -70,33 +72,70 @@ fn build_scenario(seed: u64) -> Scenario {
         meridian,
         10_000,
         Some(authority),
-        vec![CivilianNeed { commodity: food, quantity_per_day: 500 }],
+        vec![CivilianNeed {
+            commodity: food,
+            quantity_per_day: 500,
+        }],
     )
     .unwrap();
 
-    let market = w.create_market("Meridian Exchange", meridian, None).unwrap();
+    let market = w
+        .create_market("Meridian Exchange", meridian, None)
+        .unwrap();
 
     // Designs.
     let truck_design = w
-        .define_design("Hauler-6 Truck", AssetKind::Vehicle, vec![], Some(20_000), None)
+        .define_design(
+            "Hauler-6 Truck",
+            AssetKind::Vehicle,
+            vec![],
+            Some(20_000),
+            None,
+        )
         .unwrap();
     // A mech is real components, not a stat block: exactly five distinct
     // slots (docket component priors).
-    let actuator_def = w.define_component_def("Talon Leg Actuator", 2, ComponentCategory::MechOrEquipment);
-    let barrel_def = w.define_component_def("Talon Autocannon Barrel", 2, ComponentCategory::MechOrEquipment);
-    let ammo_feed_def = w.define_component_def("Talon Ammo Feed", 2, ComponentCategory::MechOrEquipment);
-    let reactor_feed_def = w.define_component_def("Talon Reactor Feed", 2, ComponentCategory::MechOrEquipment);
-    let cooling_def = w.define_component_def("Talon Cooling Assembly", 2, ComponentCategory::MechOrEquipment);
+    let actuator_def =
+        w.define_component_def("Talon Leg Actuator", 2, ComponentCategory::MechOrEquipment);
+    let barrel_def = w.define_component_def(
+        "Talon Autocannon Barrel",
+        2,
+        ComponentCategory::MechOrEquipment,
+    );
+    let ammo_feed_def =
+        w.define_component_def("Talon Ammo Feed", 2, ComponentCategory::MechOrEquipment);
+    let reactor_feed_def =
+        w.define_component_def("Talon Reactor Feed", 2, ComponentCategory::MechOrEquipment);
+    let cooling_def = w.define_component_def(
+        "Talon Cooling Assembly",
+        2,
+        ComponentCategory::MechOrEquipment,
+    );
     let talon_design = w
         .define_design(
             "TLN-3 Talon",
             AssetKind::Mech,
             vec![
-                ComponentSlot { name: "Leg Actuator".into(), accepts: vec![actuator_def] },
-                ComponentSlot { name: "Weapon Barrel".into(), accepts: vec![barrel_def] },
-                ComponentSlot { name: "Ammo Feed".into(), accepts: vec![ammo_feed_def] },
-                ComponentSlot { name: "Reactor Feed".into(), accepts: vec![reactor_feed_def] },
-                ComponentSlot { name: "Cooling Assembly".into(), accepts: vec![cooling_def] },
+                ComponentSlot {
+                    name: "Leg Actuator".into(),
+                    accepts: vec![actuator_def],
+                },
+                ComponentSlot {
+                    name: "Weapon Barrel".into(),
+                    accepts: vec![barrel_def],
+                },
+                ComponentSlot {
+                    name: "Ammo Feed".into(),
+                    accepts: vec![ammo_feed_def],
+                },
+                ComponentSlot {
+                    name: "Reactor Feed".into(),
+                    accepts: vec![reactor_feed_def],
+                },
+                ComponentSlot {
+                    name: "Cooling Assembly".into(),
+                    accepts: vec![cooling_def],
+                },
             ],
             None,
             None,
@@ -114,7 +153,13 @@ fn build_scenario(seed: u64) -> Scenario {
 
     // Real ore out of a real mine.
     let ore_lot = w
-        .produce_from_mine(redrock_mine, karth, iron_ore, 10_000, QualityGrade::Standard)
+        .produce_from_mine(
+            redrock_mine,
+            karth,
+            iron_ore,
+            10_000,
+            QualityGrade::Standard,
+        )
         .unwrap();
 
     // A real truck (pre-war stock) hauls the ore to the factory.
@@ -124,7 +169,9 @@ fn build_scenario(seed: u64) -> Scenario {
             truck_design,
             redrock_mine,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "pre-war logistics fleet".into() },
+            AssetOrigin::SeededHistorical {
+                note: "pre-war logistics fleet".into(),
+            },
             Some("Old Reliable"),
         )
         .unwrap();
@@ -145,7 +192,9 @@ fn build_scenario(seed: u64) -> Scenario {
             tooling_design,
             forge,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "pre-war plant equipment".into() },
+            AssetOrigin::SeededHistorical {
+                note: "pre-war plant equipment".into(),
+            },
             None,
         )
         .unwrap();
@@ -161,7 +210,9 @@ fn build_scenario(seed: u64) -> Scenario {
                 def,
                 forge,
                 QualityGrade::Standard,
-                AssetOrigin::SeededHistorical { note: "pre-war plant equipment".into() },
+                AssetOrigin::SeededHistorical {
+                    note: "pre-war plant equipment".into(),
+                },
             )
             .unwrap();
         w.fit_factory_component(factory, comp).unwrap();
@@ -170,11 +221,16 @@ fn build_scenario(seed: u64) -> Scenario {
         "Roll Armor Plate",
         vec![(iron_ore, 8_000)],
         vec![],
-        RecipeOutputs::Commodity { commodity: armor_plate, quantity: 4_000 },
+        RecipeOutputs::Commodity {
+            commodity: armor_plate,
+            quantity: 4_000,
+        },
         3,
         Some(tooling_design),
     );
-    let job = w.start_production(factory, recipe, &[ore_lot], &[]).unwrap();
+    let job = w
+        .start_production(factory, recipe, &[ore_lot], &[])
+        .unwrap();
     w.tick();
     w.tick();
     w.tick(); // completes on day 5
@@ -191,7 +247,9 @@ fn build_scenario(seed: u64) -> Scenario {
             truck_design,
             forge,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "pre-war logistics fleet".into() },
+            AssetOrigin::SeededHistorical {
+                note: "pre-war logistics fleet".into(),
+            },
             None,
         )
         .unwrap();
@@ -212,7 +270,9 @@ fn build_scenario(seed: u64) -> Scenario {
             QualityGrade::Standard,
             LegalStatus::Legitimate,
             meridian,
-            LotOrigin::SeededHistorical { note: "grain reserve".into() },
+            LotOrigin::SeededHistorical {
+                note: "grain reserve".into(),
+            },
         )
         .unwrap();
     w.list_lot_for_sale(karth, market, food_lot, 3).unwrap();
@@ -224,7 +284,9 @@ fn build_scenario(seed: u64) -> Scenario {
             talon_design,
             meridian,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: format!("pre-war lance, mech {i}") },
+            AssetOrigin::SeededHistorical {
+                note: format!("pre-war lance, mech {i}"),
+            },
             None,
         )
         .unwrap();
@@ -232,7 +294,11 @@ fn build_scenario(seed: u64) -> Scenario {
     let lance_template = w.define_toe_template(
         "Talon Lance",
         "line-defense",
-        vec![ToeSlot { role: "Line Mech".into(), design: talon_design, count: 3 }],
+        vec![ToeSlot {
+            role: "Line Mech".into(),
+            design: talon_design,
+            count: 3,
+        }],
     );
 
     Scenario {
@@ -263,17 +329,28 @@ fn build_scenario(seed: u64) -> Scenario {
 fn scenario_upholds_all_hard_invariants() {
     let s = build_scenario(42);
     let violations = s.world.check_invariants();
-    assert!(violations.is_empty(), "invariant violations: {violations:#?}");
+    assert!(
+        violations.is_empty(),
+        "invariant violations: {violations:#?}"
+    );
 }
 
 #[test]
 fn every_lot_and_asset_has_one_owner_and_one_location() {
     let s = build_scenario(42);
     for lot in s.world.lots_iter() {
-        assert!(s.world.actor(lot.owner).is_some(), "{} has no owner", lot.id);
+        assert!(
+            s.world.actor(lot.owner).is_some(),
+            "{} has no owner",
+            lot.id
+        );
     }
     for asset in s.world.assets_iter() {
-        assert!(s.world.actor(asset.owner).is_some(), "{} has no owner", asset.id);
+        assert!(
+            s.world.actor(asset.owner).is_some(),
+            "{} has no owner",
+            asset.id
+        );
     }
     // Location validity is covered by check_invariants; spot-check that the
     // armor lot is physically at the city after hauling.
@@ -291,7 +368,10 @@ fn lots_preserve_origin_through_split_and_merge() {
     let child_origins = w.root_origins(child).unwrap();
     assert_eq!(
         child_origins,
-        vec![LotOrigin::Produced { factory: s.factory, job: s.job }],
+        vec![LotOrigin::Produced {
+            factory: s.factory,
+            job: s.job
+        }],
         "split child lost its production origin"
     );
 
@@ -308,14 +388,20 @@ fn lots_preserve_origin_through_split_and_merge() {
             produced_quality,
             LegalStatus::Legitimate,
             s.meridian,
-            LotOrigin::Imported { source: "external-sim:earth".into() },
+            LotOrigin::Imported {
+                source: "external-sim:earth".into(),
+            },
         )
         .unwrap();
     let merged = w.merge_lots(&[child, seeded]).unwrap();
     let merged_origins = w.root_origins(merged).unwrap();
-    assert!(merged_origins.contains(&LotOrigin::Produced { factory: s.factory, job: s.job }));
-    assert!(merged_origins
-        .contains(&LotOrigin::Imported { source: "external-sim:earth".into() }));
+    assert!(merged_origins.contains(&LotOrigin::Produced {
+        factory: s.factory,
+        job: s.job
+    }));
+    assert!(merged_origins.contains(&LotOrigin::Imported {
+        source: "external-sim:earth".into()
+    }));
     assert_eq!(w.lot(merged).unwrap().quantity, 1_500);
 
     // Source lots stay on record, marked merged — provenance is never erased.
@@ -323,8 +409,11 @@ fn lots_preserve_origin_through_split_and_merge() {
 
     // Merging different qualities must fail: no quality laundering. Pick a
     // grade guaranteed to differ from whatever the factory actually rolled.
-    let mismatched_quality =
-        if produced_quality == QualityGrade::Fine { QualityGrade::Poor } else { QualityGrade::Fine };
+    let mismatched_quality = if produced_quality == QualityGrade::Fine {
+        QualityGrade::Poor
+    } else {
+        QualityGrade::Fine
+    };
     let fine = w
         .seed_lot(
             s.karth,
@@ -333,10 +422,15 @@ fn lots_preserve_origin_through_split_and_merge() {
             mismatched_quality,
             LegalStatus::Legitimate,
             s.meridian,
-            LotOrigin::SeededHistorical { note: "boutique plate".into() },
+            LotOrigin::SeededHistorical {
+                note: "boutique plate".into(),
+            },
         )
         .unwrap();
-    assert!(matches!(w.merge_lots(&[merged, fine]), Err(SimError::MergeMismatch(_))));
+    assert!(matches!(
+        w.merge_lots(&[merged, fine]),
+        Err(SimError::MergeMismatch(_))
+    ));
 
     assert!(w.check_invariants().is_empty());
 }
@@ -348,7 +442,13 @@ fn market_listings_reference_real_goods_and_goods_run_out() {
 
     // Cannot list goods that are not physically at the market site.
     let ore_at_mine = w
-        .produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 100, QualityGrade::Standard)
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            100,
+            QualityGrade::Standard,
+        )
         .unwrap();
     assert_eq!(
         w.list_lot_for_sale(s.karth, s.market, ore_at_mine, 5),
@@ -357,21 +457,29 @@ fn market_listings_reference_real_goods_and_goods_run_out() {
     );
 
     // List the armor plate; a partial purchase splits the real lot.
-    let listing = w.list_lot_for_sale(s.karth, s.market, s.armor_lot, 50).unwrap();
+    let listing = w
+        .list_lot_for_sale(s.karth, s.market, s.armor_lot, 50)
+        .unwrap();
     let veyra_before = w.actor(s.veyra).unwrap().treasury;
     let karth_before = w.actor(s.karth).unwrap().treasury;
     let bought = w.execute_purchase(listing, s.veyra, 1_000).unwrap();
     assert_eq!(w.lot(bought).unwrap().owner, s.veyra);
     assert_eq!(w.lot(bought).unwrap().quantity, 1_000);
     // Goods stay physical at the market site: buying is not teleporting.
-    assert_eq!(w.resolve_site(w.lot(bought).unwrap().location), Some(s.meridian));
+    assert_eq!(
+        w.resolve_site(w.lot(bought).unwrap().location),
+        Some(s.meridian)
+    );
     assert_eq!(w.actor(s.veyra).unwrap().treasury, veyra_before - 50_000);
     assert_eq!(w.actor(s.karth).unwrap().treasury, karth_before + 50_000);
     // Provenance survives the trade: the bought plate still traces to the
     // factory job.
     assert_eq!(
         w.root_origins(bought).unwrap(),
-        vec![LotOrigin::Produced { factory: s.factory, job: s.job }]
+        vec![LotOrigin::Produced {
+            factory: s.factory,
+            job: s.job
+        }]
     );
 
     // Buy the rest: the lot runs out and the listing disappears with it.
@@ -392,11 +500,19 @@ fn buy_orders_escrow_real_money_and_match_real_listings() {
     let mut s = build_scenario(42);
     let w = &mut s.world;
 
-    let listing = w.list_lot_for_sale(s.karth, s.market, s.armor_lot, 50).unwrap();
+    let listing = w
+        .list_lot_for_sale(s.karth, s.market, s.armor_lot, 50)
+        .unwrap();
 
     let veyra_before = w.actor(s.veyra).unwrap().treasury;
     let order = w
-        .place_buy_order(s.veyra, OrderScope::Market(s.market), s.armor_plate, 1_000, 60)
+        .place_buy_order(
+            s.veyra,
+            OrderScope::Market(s.market),
+            s.armor_plate,
+            1_000,
+            60,
+        )
         .unwrap();
     // Escrow left the treasury immediately.
     assert_eq!(w.actor(s.veyra).unwrap().treasury, veyra_before - 60_000);
@@ -404,15 +520,23 @@ fn buy_orders_escrow_real_money_and_match_real_listings() {
     w.tick();
 
     // Matched at listing price (50), limit difference refunded.
-    assert!(w.buy_order(order).is_none(), "order should be filled and closed");
+    assert!(
+        w.buy_order(order).is_none(),
+        "order should be filled and closed"
+    );
     assert_eq!(w.actor(s.veyra).unwrap().treasury, veyra_before - 50_000);
     let veyra_armor: u64 = w
         .lots_iter()
-        .filter(|l| l.owner == s.veyra && l.commodity == s.armor_plate && l.state == LotState::Active)
+        .filter(|l| {
+            l.owner == s.veyra && l.commodity == s.armor_plate && l.state == LotState::Active
+        })
         .map(|l| l.quantity)
         .sum();
     assert_eq!(veyra_armor, 1_000);
-    assert!(w.listing(listing).is_some(), "partially-filled listing should remain");
+    assert!(
+        w.listing(listing).is_some(),
+        "partially-filled listing should remain"
+    );
 
     // Civilian demand generated real food orders and they matched against
     // the real food lot (population consumption may have already destroyed
@@ -438,7 +562,9 @@ fn convoy_cargo_must_be_real_and_colocated() {
             s.truck_design,
             s.redrock_mine,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare truck".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare truck".into(),
+            },
             None,
         )
         .unwrap();
@@ -453,7 +579,13 @@ fn convoy_cargo_must_be_real_and_colocated() {
 
     // Cannot load someone else's goods.
     let veyra_ore = w
-        .produce_from_mine(s.redrock_mine, s.veyra, s.iron_ore, 50, QualityGrade::Standard)
+        .produce_from_mine(
+            s.redrock_mine,
+            s.veyra,
+            s.iron_ore,
+            50,
+            QualityGrade::Standard,
+        )
         .unwrap();
     assert!(matches!(
         w.load_lot_onto_convoy(convoy, veyra_ore),
@@ -462,7 +594,13 @@ fn convoy_cargo_must_be_real_and_colocated() {
 
     // Real colocated cargo loads; its location becomes the convoy.
     let ore = w
-        .produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 500, QualityGrade::Standard)
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            500,
+            QualityGrade::Standard,
+        )
         .unwrap();
     w.load_lot_onto_convoy(convoy, ore).unwrap();
     assert_eq!(w.lot(ore).unwrap().location, LocationRef::Convoy(convoy));
@@ -473,7 +611,13 @@ fn convoy_cargo_must_be_real_and_colocated() {
     assert_eq!(w.resolve_site(w.lot(ore).unwrap().location), None);
     // And nothing can be loaded mid-route.
     let more_ore = w
-        .produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 10, QualityGrade::Standard)
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            10,
+            QualityGrade::Standard,
+        )
         .unwrap();
     assert_eq!(
         w.load_lot_onto_convoy(convoy, more_ore),
@@ -482,7 +626,10 @@ fn convoy_cargo_must_be_real_and_colocated() {
 
     w.tick();
     w.tick();
-    assert!(matches!(w.convoy(convoy).unwrap().state, ConvoyState::Arrived { .. }));
+    assert!(matches!(
+        w.convoy(convoy).unwrap().state,
+        ConvoyState::Arrived { .. }
+    ));
     w.unload_lot(convoy, ore).unwrap();
     assert_eq!(w.lot(ore).unwrap().location, LocationRef::Site(s.forge));
 
@@ -504,7 +651,10 @@ fn production_consumes_real_inputs_and_creates_provenanced_outputs() {
         assert_eq!(lot.state, LotState::ConsumedByProduction(s.job));
         consumed_total += lot.quantity;
     }
-    assert_eq!(consumed_total, 8_000, "job consumed a different amount than the recipe");
+    assert_eq!(
+        consumed_total, 8_000,
+        "job consumed a different amount than the recipe"
+    );
 
     // The leftover ore (10_000 - 8_000) is still real and active.
     let leftover: u64 = w
@@ -523,12 +673,17 @@ fn production_consumes_real_inputs_and_creates_provenanced_outputs() {
     assert_eq!(out.quantity, 4_000);
     assert_eq!(
         w.root_origins(out.id).unwrap(),
-        vec![LotOrigin::Produced { factory: s.factory, job: s.job }]
+        vec![LotOrigin::Produced {
+            factory: s.factory,
+            job: s.job
+        }]
     );
     for lid in &job.consumed_lots {
         assert_eq!(
             w.root_origins(*lid).unwrap(),
-            vec![LotOrigin::Mined { mine: s.redrock_mine }],
+            vec![LotOrigin::Mined {
+                mine: s.redrock_mine
+            }],
             "consumed input lost its mine origin"
         );
     }
@@ -540,17 +695,27 @@ fn production_fails_without_sufficient_real_inputs() {
     let w = &mut s.world;
 
     let small_ore = w
-        .produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 100, QualityGrade::Standard)
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            100,
+            QualityGrade::Standard,
+        )
         .unwrap();
     // Haul it to the factory the honest way is already proven; teleport via
     // the explicit admin path to keep this test focused.
-    w.admin_move_lot(small_ore, LocationRef::Site(s.forge), None).unwrap();
+    w.admin_move_lot(small_ore, LocationRef::Site(s.forge), None)
+        .unwrap();
 
     let recipe = w.define_recipe(
         "Roll Armor Plate (again)",
         vec![(s.iron_ore, 8_000)],
         vec![],
-        RecipeOutputs::Commodity { commodity: s.armor_plate, quantity: 4_000 },
+        RecipeOutputs::Commodity {
+            commodity: s.armor_plate,
+            quantity: 4_000,
+        },
         3,
         None,
     );
@@ -569,20 +734,36 @@ fn tooling_binds_production_to_exact_designs() {
     let w = &mut s.world;
 
     let other_tooling_design = w
-        .define_design("Autocannon Line", AssetKind::FactoryTooling, vec![], None, None)
+        .define_design(
+            "Autocannon Line",
+            AssetKind::FactoryTooling,
+            vec![],
+            None,
+            None,
+        )
         .unwrap();
     let recipe = w.define_recipe(
         "Mill Autocannon Barrels",
         vec![(s.iron_ore, 100)],
         vec![],
-        RecipeOutputs::Commodity { commodity: s.armor_plate, quantity: 10 },
+        RecipeOutputs::Commodity {
+            commodity: s.armor_plate,
+            quantity: 10,
+        },
         1,
         Some(other_tooling_design),
     );
     let ore = w
-        .produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 100, QualityGrade::Standard)
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            100,
+            QualityGrade::Standard,
+        )
         .unwrap();
-    w.admin_move_lot(ore, LocationRef::Site(s.forge), None).unwrap();
+    w.admin_move_lot(ore, LocationRef::Site(s.forge), None)
+        .unwrap();
     // The factory has Armor Plate Line tooling, not Autocannon Line.
     assert_eq!(
         w.start_production(s.factory, recipe, &[ore], &[]),
@@ -605,7 +786,11 @@ fn contracts_escrow_real_funds_and_point_at_real_targets() {
                 report_back_to: s.meridian,
             },
             25_000,
-            SalvageTerms { contractor_share_pct: 50, employer_veto: true, tonnage_cap: None },
+            SalvageTerms {
+                contractor_share_pct: 50,
+                employer_veto: true,
+                tonnage_cap: None
+            },
         ),
         Err(SimError::UnknownConvoy(ghost)),
         "issued a contract against an enemy that does not exist"
@@ -627,7 +812,11 @@ fn contracts_escrow_real_funds_and_point_at_real_targets() {
                 report_back_to: s.meridian,
             },
             25_000,
-            SalvageTerms { contractor_share_pct: 50, employer_veto: true, tonnage_cap: None },
+            SalvageTerms {
+                contractor_share_pct: 50,
+                employer_veto: true,
+                tonnage_cap: None,
+            },
         )
         .unwrap();
     // Funds are reserved at creation: real escrow, not a promise.
@@ -639,7 +828,11 @@ fn contracts_escrow_real_funds_and_point_at_real_targets() {
             s.merc,
             ContractObjective::EscortConvoy { convoy: s.convoy },
             9_999_999,
-            SalvageTerms { contractor_share_pct: 0, employer_veto: false, tonnage_cap: None },
+            SalvageTerms {
+                contractor_share_pct: 0,
+                employer_veto: false,
+                tonnage_cap: None
+            },
         ),
         Err(SimError::InsufficientFunds { .. })
     ));
@@ -648,12 +841,18 @@ fn contracts_escrow_real_funds_and_point_at_real_targets() {
     w.accept_contract(contract, s.merc).unwrap();
     // AttackTarget contracts are now verified against real state: completing
     // before the target is actually destroyed or captured must fail.
-    assert_eq!(w.complete_contract(contract), Err(SimError::ContractNotFulfilled(contract)));
+    assert_eq!(
+        w.complete_contract(contract),
+        Err(SimError::ContractNotFulfilled(contract))
+    );
     // Make the objective real: the contractor captures the target.
     w.transfer_asset(target_asset, s.merc).unwrap();
     w.complete_contract(contract).unwrap();
     assert_eq!(w.actor(s.merc).unwrap().treasury, merc_before + 25_000);
-    assert_eq!(w.contract(contract).unwrap().state, ContractState::Completed { by: s.merc });
+    assert_eq!(
+        w.contract(contract).unwrap().state,
+        ContractState::Completed { by: s.merc }
+    );
 
     assert!(w.check_invariants().is_empty(), "money leaked somewhere");
 }
@@ -673,7 +872,12 @@ fn toe_assembles_only_from_physically_available_assets() {
         }
         other => panic!("formation assembled from thin air: {other:?}"),
     }
-    assert_eq!(w.toe_shortages(s.veyra, s.lance_template, s.meridian).unwrap().len(), 1);
+    assert_eq!(
+        w.toe_shortages(s.veyra, s.lance_template, s.meridian)
+            .unwrap()
+            .len(),
+        1
+    );
 
     // A third real mech arrives (pre-war stock) and the lance assembles.
     w.seed_asset(
@@ -681,7 +885,9 @@ fn toe_assembles_only_from_physically_available_assets() {
         s.talon_design,
         s.meridian,
         QualityGrade::Standard,
-        AssetOrigin::SeededHistorical { note: "reserve mech".into() },
+        AssetOrigin::SeededHistorical {
+            note: "reserve mech".into(),
+        },
         None,
     )
     .unwrap();
@@ -716,7 +922,9 @@ fn intel_is_immutable_observation_that_goes_stale() {
             s.truck_design,
             s.redrock_mine,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare truck".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare truck".into(),
+            },
             None,
         )
         .unwrap();
@@ -748,7 +956,14 @@ fn intel_is_immutable_observation_that_goes_stale() {
 
     // Intel about nonexistent subjects cannot be recorded.
     assert!(matches!(
-        w.record_observation(None, IntelSubject::Convoy(ConvoyId(424_242)), s.forge, "?", 10, 50),
+        w.record_observation(
+            None,
+            IntelSubject::Convoy(ConvoyId(424_242)),
+            s.forge,
+            "?",
+            10,
+            50
+        ),
         Err(SimError::UnknownConvoy(_))
     ));
 }
@@ -767,7 +982,9 @@ fn sequestered_stockpiles_block_open_trade() {
             QualityGrade::Standard,
             LegalStatus::RestrictedMilitary,
             s.meridian,
-            LotOrigin::SeededHistorical { note: "war reserve".into() },
+            LotOrigin::SeededHistorical {
+                note: "war reserve".into(),
+            },
         )
         .unwrap();
     w.deposit_lot(plate, depot).unwrap();
@@ -814,7 +1031,10 @@ fn storage_roundtrip_preserves_exact_state() {
     store.save_snapshot(&s.world).unwrap();
     store.append_events(s.world.events()).unwrap();
 
-    let loaded = store.load_latest_snapshot().unwrap().expect("snapshot saved");
+    let loaded = store
+        .load_latest_snapshot()
+        .unwrap()
+        .expect("snapshot saved");
     assert_eq!(loaded.state_digest(), s.world.state_digest());
 
     let events = store.load_events_from(0).unwrap();
@@ -833,7 +1053,11 @@ fn resolve_battle_only_fights_real_colocated_owned_forces() {
     let mut s = build_scenario(42);
     let w = &mut s.world;
 
-    let veyra_mechs: Vec<_> = w.assets_iter().filter(|a| a.owner == s.veyra).map(|a| a.id).collect();
+    let veyra_mechs: Vec<_> = w
+        .assets_iter()
+        .filter(|a| a.owner == s.veyra)
+        .map(|a| a.id)
+        .collect();
     // Karth has no forces at Meridian: this must fail, not fabricate a fight.
     assert!(matches!(
         w.resolve_battle(s.meridian, s.karth, &[], s.veyra, &veyra_mechs),
@@ -848,7 +1072,9 @@ fn resolve_battle_only_fights_real_colocated_owned_forces() {
             s.truck_design,
             s.redrock_mine,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare truck".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare truck".into(),
+            },
             None,
         )
         .unwrap();
@@ -867,11 +1093,17 @@ fn battles_produce_real_losses_captures_and_territory_change() {
 
     let mech_slots: Vec<_> = (0..5)
         .map(|i| {
-            let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
-            ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+            let def =
+                w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
+            ComponentSlot {
+                name: format!("Slot {i}"),
+                accepts: vec![def],
+            }
         })
         .collect();
-    let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+    let design = w
+        .define_design("Grunt", AssetKind::Mech, mech_slots, None, None)
+        .unwrap();
 
     let mut strong_assets = Vec::new();
     for _ in 0..10 {
@@ -881,7 +1113,9 @@ fn battles_produce_real_losses_captures_and_territory_change() {
                 design,
                 site,
                 QualityGrade::Standard,
-                AssetOrigin::SeededHistorical { note: "line mech".into() },
+                AssetOrigin::SeededHistorical {
+                    note: "line mech".into(),
+                },
                 None,
             )
             .unwrap(),
@@ -893,16 +1127,27 @@ fn battles_produce_real_losses_captures_and_territory_change() {
             design,
             site,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "outnumbered mech".into() },
+            AssetOrigin::SeededHistorical {
+                note: "outnumbered mech".into(),
+            },
             None,
         )
         .unwrap();
 
     assert_eq!(w.location(site).unwrap().controller, None);
-    let outcome = w.resolve_battle(site, strong, &strong_assets, weak, &[weak_asset]).unwrap();
+    let outcome = w
+        .resolve_battle(site, strong, &strong_assets, weak, &[weak_asset])
+        .unwrap();
 
-    assert!(outcome.attacker_won, "10 mechs vs 1, even with defender bonus, should overwhelm");
-    assert_eq!(w.location(site).unwrap().controller, Some(strong), "winning attacker should take the site");
+    assert!(
+        outcome.attacker_won,
+        "10 mechs vs 1, even with defender bonus, should overwhelm"
+    );
+    assert_eq!(
+        w.location(site).unwrap().controller,
+        Some(strong),
+        "winning attacker should take the site"
+    );
     let defender_after = w.asset(weak_asset).unwrap();
     assert!(
         defender_after.condition_pct == 0 || defender_after.owner == strong,
@@ -935,11 +1180,17 @@ fn territory_control_not_actor_id_determines_defender_role() {
 
     let mech_slots: Vec<_> = (0..5)
         .map(|i| {
-            let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
-            ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+            let def =
+                w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
+            ComponentSlot {
+                name: format!("Slot {i}"),
+                accepts: vec![def],
+            }
         })
         .collect();
-    let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+    let design = w
+        .define_design("Grunt", AssetKind::Mech, mech_slots, None, None)
+        .unwrap();
 
     let make_formation = |w: &mut World, owner: ActorId, n: u32| -> FormationId {
         let mut assets = Vec::new();
@@ -950,15 +1201,25 @@ fn territory_control_not_actor_id_determines_defender_role() {
                     design,
                     site,
                     QualityGrade::Standard,
-                    AssetOrigin::SeededHistorical { note: "line mech".into() },
+                    AssetOrigin::SeededHistorical {
+                        note: "line mech".into(),
+                    },
                     None,
                 )
                 .unwrap(),
             );
         }
-        let template =
-            w.define_toe_template("Ad Hoc", "line", vec![ToeSlot { role: "Line".into(), design, count: n }]);
-        w.try_assemble_formation(owner, template, "Ad Hoc Force", site).unwrap()
+        let template = w.define_toe_template(
+            "Ad Hoc",
+            "line",
+            vec![ToeSlot {
+                role: "Line".into(),
+                design,
+                count: n,
+            }],
+        );
+        w.try_assemble_formation(owner, template, "Ad Hoc Force", site)
+            .unwrap()
     };
     make_formation(&mut w, karth, 3);
     make_formation(&mut w, veyra, 3);
@@ -993,18 +1254,26 @@ fn custom_balance_config_actually_changes_combat_power() {
 
     let mech_slots: Vec<_> = (0..5)
         .map(|i| {
-            let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
-            ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+            let def =
+                w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
+            ComponentSlot {
+                name: format!("Slot {i}"),
+                accepts: vec![def],
+            }
         })
         .collect();
-    let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+    let design = w
+        .define_design("Grunt", AssetKind::Mech, mech_slots, None, None)
+        .unwrap();
     let asset = w
         .seed_asset(
             karth,
             design,
             site,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "test".into() },
+            AssetOrigin::SeededHistorical {
+                note: "test".into(),
+            },
             None,
         )
         .unwrap();
@@ -1025,11 +1294,17 @@ fn hostile_formations_sharing_a_site_fight_automatically_each_tick() {
 
     let mech_slots: Vec<_> = (0..5)
         .map(|i| {
-            let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
-            ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+            let def =
+                w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
+            ComponentSlot {
+                name: format!("Slot {i}"),
+                accepts: vec![def],
+            }
         })
         .collect();
-    let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+    let design = w
+        .define_design("Grunt", AssetKind::Mech, mech_slots, None, None)
+        .unwrap();
 
     let make_formation = |w: &mut World, owner: ActorId, n: u32| -> FormationId {
         let mut assets = Vec::new();
@@ -1040,25 +1315,41 @@ fn hostile_formations_sharing_a_site_fight_automatically_each_tick() {
                     design,
                     site,
                     QualityGrade::Standard,
-                    AssetOrigin::SeededHistorical { note: "line mech".into() },
+                    AssetOrigin::SeededHistorical {
+                        note: "line mech".into(),
+                    },
                     None,
                 )
                 .unwrap(),
             );
         }
-        let template =
-            w.define_toe_template("Ad Hoc", "line", vec![ToeSlot { role: "Line".into(), design, count: n }]);
-        w.try_assemble_formation(owner, template, "Ad Hoc Force", site).unwrap()
+        let template = w.define_toe_template(
+            "Ad Hoc",
+            "line",
+            vec![ToeSlot {
+                role: "Line".into(),
+                design,
+                count: n,
+            }],
+        );
+        w.try_assemble_formation(owner, template, "Ad Hoc Force", site)
+            .unwrap()
     };
     make_formation(&mut w, karth, 3);
     make_formation(&mut w, veyra, 3);
 
     let before = w.events().len();
     w.tick();
-    let fought = w.events()[before..]
-        .iter()
-        .any(|e| matches!(&e.kind, adona_sim_legacy::events::EventKind::BattleResolved { .. }));
-    assert!(fought, "two hostile formations sharing a site did not fight on tick");
+    let fought = w.events()[before..].iter().any(|e| {
+        matches!(
+            &e.kind,
+            adona_sim_legacy::events::EventKind::BattleResolved { .. }
+        )
+    });
+    assert!(
+        fought,
+        "two hostile formations sharing a site did not fight on tick"
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -1080,11 +1371,17 @@ fn formations_march_on_contested_ground_and_fight_on_arrival() {
 
     let mech_slots: Vec<_> = (0..5)
         .map(|i| {
-            let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
-            ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+            let def =
+                w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
+            ComponentSlot {
+                name: format!("Slot {i}"),
+                accepts: vec![def],
+            }
         })
         .collect();
-    let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+    let design = w
+        .define_design("Grunt", AssetKind::Mech, mech_slots, None, None)
+        .unwrap();
 
     let make_formation = |w: &mut World, owner: ActorId, at: LocationId, n: u32| -> FormationId {
         let mut assets = Vec::new();
@@ -1095,15 +1392,25 @@ fn formations_march_on_contested_ground_and_fight_on_arrival() {
                     design,
                     at,
                     QualityGrade::Standard,
-                    AssetOrigin::SeededHistorical { note: "line mech".into() },
+                    AssetOrigin::SeededHistorical {
+                        note: "line mech".into(),
+                    },
                     None,
                 )
                 .unwrap(),
             );
         }
-        let template =
-            w.define_toe_template("Ad Hoc", "line", vec![ToeSlot { role: "Line".into(), design, count: n }]);
-        w.try_assemble_formation(owner, template, "Ad Hoc Force", at).unwrap()
+        let template = w.define_toe_template(
+            "Ad Hoc",
+            "line",
+            vec![ToeSlot {
+                role: "Line".into(),
+                design,
+                count: n,
+            }],
+        );
+        w.try_assemble_formation(owner, template, "Ad Hoc Force", at)
+            .unwrap()
     };
     // Two formations at home: home is a frontline site (route to Veyra-held
     // ground), so the deployment AI keeps one as garrison and only marches
@@ -1118,18 +1425,35 @@ fn formations_march_on_contested_ground_and_fight_on_arrival() {
     // with a route to Veyra-held ground marches automatically — no manual
     // order given — while the other stays behind to hold the line.
     w.tick();
-    let marched_formation = if w.formation(garrison_formation).unwrap().current_site().is_none() {
+    let marched_formation = if w
+        .formation(garrison_formation)
+        .unwrap()
+        .current_site()
+        .is_none()
+    {
         garrison_formation
     } else {
         attack_formation
     };
-    let held_formation = if marched_formation == garrison_formation { attack_formation } else { garrison_formation };
+    let held_formation = if marched_formation == garrison_formation {
+        attack_formation
+    } else {
+        garrison_formation
+    };
 
     match w.formation(marched_formation).unwrap().state {
         FormationState::EnRoute { route: r, .. } => assert_eq!(r, route),
-        other => panic!("formation on controlled ground with a hostile-held neighbor did not march: {other:?}"),
+        other => panic!(
+            "formation on controlled ground with a hostile-held neighbor did not march: {other:?}"
+        ),
     }
-    assert!(w.formation(marched_formation).unwrap().current_site().is_none(), "en route formation is on no site");
+    assert!(
+        w.formation(marched_formation)
+            .unwrap()
+            .current_site()
+            .is_none(),
+        "en route formation is on no site"
+    );
     assert_eq!(
         w.formation(held_formation).unwrap().current_site(),
         Some(home),
@@ -1144,7 +1468,10 @@ fn formations_march_on_contested_ground_and_fight_on_arrival() {
     // Tick 2: still en route (2-day route), cannot fight, cannot be ordered
     // to march again.
     w.tick();
-    assert!(matches!(w.formation(marched_formation).unwrap().state, FormationState::EnRoute { .. }));
+    assert!(matches!(
+        w.formation(marched_formation).unwrap().state,
+        FormationState::EnRoute { .. }
+    ));
     assert_eq!(
         w.order_formation_march(marched_formation, route),
         Err(SimError::FormationNotAtSite(marched_formation))
@@ -1154,13 +1481,21 @@ fn formations_march_on_contested_ground_and_fight_on_arrival() {
     // Veyra's formation, fights automatically the same tick it lands.
     let before = w.events().len();
     w.tick();
-    assert_eq!(w.formation(marched_formation).unwrap().current_site(), Some(frontier));
+    assert_eq!(
+        w.formation(marched_formation).unwrap().current_site(),
+        Some(frontier)
+    );
     let arrived = w.events()[before..]
         .iter()
         .any(|e| matches!(&e.kind, EventKind::FormationArrived { formation, at } if *formation == marched_formation && *at == frontier));
     assert!(arrived, "no FormationArrived event was recorded");
-    let fought = w.events()[before..].iter().any(|e| matches!(&e.kind, EventKind::BattleResolved { .. }));
-    assert!(fought, "formation did not fight immediately on arrival at hostile ground");
+    let fought = w.events()[before..]
+        .iter()
+        .any(|e| matches!(&e.kind, EventKind::BattleResolved { .. }));
+    assert!(
+        fought,
+        "formation did not fight immediately on arrival at hostile ground"
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -1170,21 +1505,38 @@ fn haul_cargo_contracts_only_complete_once_cargo_really_arrives() {
     let w = &mut s.world;
 
     let cargo = w
-        .produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 50, QualityGrade::Standard)
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            50,
+            QualityGrade::Standard,
+        )
         .unwrap();
     let contract = w
         .issue_contract(
             s.karth,
-            ContractObjective::HaulCargo { lots: vec![cargo], from: s.redrock_mine, to: s.forge },
+            ContractObjective::HaulCargo {
+                lots: vec![cargo],
+                from: s.redrock_mine,
+                to: s.forge,
+            },
             5_000,
-            SalvageTerms { contractor_share_pct: 0, employer_veto: false, tonnage_cap: None },
+            SalvageTerms {
+                contractor_share_pct: 0,
+                employer_veto: false,
+                tonnage_cap: None,
+            },
         )
         .unwrap();
     w.accept_contract(contract, s.merc).unwrap();
 
     // Cargo is still at the mine: completing early must fail, not just be
     // trusted.
-    assert_eq!(w.complete_contract(contract), Err(SimError::ContractNotFulfilled(contract)));
+    assert_eq!(
+        w.complete_contract(contract),
+        Err(SimError::ContractNotFulfilled(contract))
+    );
 
     // Actually haul it, for real, then completion succeeds.
     let truck = w
@@ -1193,7 +1545,9 @@ fn haul_cargo_contracts_only_complete_once_cargo_really_arrives() {
             s.truck_design,
             s.redrock_mine,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare truck".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare truck".into(),
+            },
             None,
         )
         .unwrap();
@@ -1205,7 +1559,10 @@ fn haul_cargo_contracts_only_complete_once_cargo_really_arrives() {
     w.unload_lot(convoy, cargo).unwrap();
 
     w.complete_contract(contract).unwrap();
-    assert_eq!(w.contract(contract).unwrap().state, ContractState::Completed { by: s.merc });
+    assert_eq!(
+        w.contract(contract).unwrap().state,
+        ContractState::Completed { by: s.merc }
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -1214,7 +1571,11 @@ fn salvage_settles_real_assets_respects_veto_and_cap_and_flags_illegal_goods() {
     let mut s = build_scenario(42);
     let w = &mut s.world;
 
-    let target_asset = w.assets_iter().find(|a| a.owner == s.veyra).map(|a| a.id).unwrap();
+    let target_asset = w
+        .assets_iter()
+        .find(|a| a.owner == s.veyra)
+        .map(|a| a.id)
+        .unwrap();
     let contract = w
         .issue_contract(
             s.karth,
@@ -1223,7 +1584,11 @@ fn salvage_settles_real_assets_respects_veto_and_cap_and_flags_illegal_goods() {
                 report_back_to: s.meridian,
             },
             10_000,
-            SalvageTerms { contractor_share_pct: 50, employer_veto: true, tonnage_cap: Some(200) },
+            SalvageTerms {
+                contractor_share_pct: 50,
+                employer_veto: true,
+                tonnage_cap: Some(200),
+            },
         )
         .unwrap();
     w.accept_contract(contract, s.merc).unwrap();
@@ -1243,13 +1608,20 @@ fn salvage_settles_real_assets_respects_veto_and_cap_and_flags_illegal_goods() {
             QualityGrade::Standard,
             LegalStatus::Stolen,
             s.meridian,
-            LotOrigin::SeededHistorical { note: "salvaged plate".into() },
+            LotOrigin::SeededHistorical {
+                note: "salvaged plate".into(),
+            },
         )
         .unwrap();
 
     // Employer veto is on: without an approval list nothing transfers.
-    w.settle_salvage(contract, &[target_asset], &[(stolen, 50)], None).unwrap();
-    assert_eq!(w.asset(target_asset).unwrap().owner, s.karth, "vetoed salvage transferred anyway");
+    w.settle_salvage(contract, &[target_asset], &[(stolen, 50)], None)
+        .unwrap();
+    assert_eq!(
+        w.asset(target_asset).unwrap().owner,
+        s.karth,
+        "vetoed salvage transferred anyway"
+    );
 
     // Approve just the asset, not the stolen lot.
     w.settle_salvage(
@@ -1259,8 +1631,16 @@ fn salvage_settles_real_assets_respects_veto_and_cap_and_flags_illegal_goods() {
         Some(&[adona_sim_legacy::contracts::AssetOrLot::Asset(target_asset)]),
     )
     .unwrap();
-    assert_eq!(w.asset(target_asset).unwrap().owner, s.merc, "approved asset did not transfer");
-    assert_eq!(w.lot(stolen).unwrap().owner, s.karth, "unapproved lot transferred anyway");
+    assert_eq!(
+        w.asset(target_asset).unwrap().owner,
+        s.merc,
+        "approved asset did not transfer"
+    );
+    assert_eq!(
+        w.lot(stolen).unwrap().owner,
+        s.karth,
+        "unapproved lot transferred anyway"
+    );
 
     // Now approve the stolen lot too: it transfers and gets flagged.
     let before = w.events().len();
@@ -1274,7 +1654,10 @@ fn salvage_settles_real_assets_respects_veto_and_cap_and_flags_illegal_goods() {
     assert_eq!(w.lot(stolen).unwrap().owner, s.merc);
     assert!(w.events()[before..].iter().any(|e| matches!(
         &e.kind,
-        adona_sim_legacy::events::EventKind::IllegalSalvageFlagged { legal_status: LegalStatus::Stolen, .. }
+        adona_sim_legacy::events::EventKind::IllegalSalvageFlagged {
+            legal_status: LegalStatus::Stolen,
+            ..
+        }
     )));
 
     // Tonnage cap is enforced against real requested quantity.
@@ -1286,12 +1669,18 @@ fn salvage_settles_real_assets_respects_veto_and_cap_and_flags_illegal_goods() {
             QualityGrade::Standard,
             LegalStatus::Legitimate,
             s.meridian,
-            LotOrigin::SeededHistorical { note: "too much plate".into() },
+            LotOrigin::SeededHistorical {
+                note: "too much plate".into(),
+            },
         )
         .unwrap();
     assert_eq!(
         w.settle_salvage(contract, &[], &[(too_much, 500)], None),
-        Err(SimError::SalvageCapExceeded { contract, requested: 500, cap: 200 })
+        Err(SimError::SalvageCapExceeded {
+            contract,
+            requested: 500,
+            cap: 200
+        })
     );
 
     assert!(w.check_invariants().is_empty());
@@ -1307,14 +1696,18 @@ fn en_route_convoys_can_generate_real_contact_intel_each_quarter() {
     let a = w.create_location("A", LocationKind::Mine, (0, 0));
     let b = w.create_location("B", LocationKind::FactorySite, (50, 0));
     let route = w.create_route(a, b, 40).unwrap();
-    let truck_design = w.define_design("Truck", AssetKind::Vehicle, vec![], Some(1_000), None).unwrap();
+    let truck_design = w
+        .define_design("Truck", AssetKind::Vehicle, vec![], Some(1_000), None)
+        .unwrap();
     let truck = w
         .seed_asset(
             karth,
             truck_design,
             a,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare truck".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare truck".into(),
+            },
             None,
         )
         .unwrap();
@@ -1332,7 +1725,10 @@ fn en_route_convoys_can_generate_real_contact_intel_each_quarter() {
             break;
         }
     }
-    assert!(contacted, "a 40-day, 4-quarter-per-day transit never generated a single contact");
+    assert!(
+        contacted,
+        "a 40-day, 4-quarter-per-day transit never generated a single contact"
+    );
 }
 
 #[test]
@@ -1354,7 +1750,9 @@ fn population_consumes_real_stock_and_taxation_issues_real_money() {
             QualityGrade::Standard,
             LegalStatus::Legitimate,
             s.meridian,
-            LotOrigin::SeededHistorical { note: "city reserve".into() },
+            LotOrigin::SeededHistorical {
+                note: "city reserve".into(),
+            },
         )
         .unwrap();
     let _ = food_lot;
@@ -1366,7 +1764,10 @@ fn population_consumes_real_stock_and_taxation_issues_real_money() {
     let consumed = w.events()[before_events..].iter().any(|e| {
         matches!(&e.kind, adona_sim_legacy::events::EventKind::GoodsConsumed { commodity, .. } if *commodity == s.food)
     });
-    assert!(consumed, "population did not actually consume its food stock");
+    assert!(
+        consumed,
+        "population did not actually consume its food stock"
+    );
 
     // Taxation issued real money: the authority's treasury grew by more than
     // any single trade could explain, and total circulation grew with it
@@ -1375,13 +1776,19 @@ fn population_consumes_real_stock_and_taxation_issues_real_money() {
         w.actor(s.authority).unwrap().treasury >= authority_before,
         "authority treasury should not shrink from taxation"
     );
-    assert!(w.check_invariants().is_empty(), "taxation issuance broke money conservation");
+    assert!(
+        w.check_invariants().is_empty(),
+        "taxation issuance broke money conservation"
+    );
 
     // With this tick's need fully met, unrest should ease rather than climb
     // further (build_scenario's earlier days had no food stock yet, so some
     // accumulated unrest from before this fix is expected and fine).
     let unrest_after = w.location(s.meridian).unwrap().unrest_pct;
-    assert!(unrest_after < unrest_before, "unrest should ease once the need is actually met");
+    assert!(
+        unrest_after < unrest_before,
+        "unrest should ease once the need is actually met"
+    );
 }
 
 #[test]
@@ -1394,7 +1801,10 @@ fn unmet_civilian_need_raises_unrest_and_can_shrink_population() {
         city,
         1_000_000,
         Some(authority),
-        vec![CivilianNeed { commodity: food, quantity_per_day: 100 }],
+        vec![CivilianNeed {
+            commodity: food,
+            quantity_per_day: 100,
+        }],
     )
     .unwrap();
     // No market, no food stock, no funds: the need cannot possibly be met.
@@ -1404,7 +1814,10 @@ fn unmet_civilian_need_raises_unrest_and_can_shrink_population() {
     }
     let loc = w.location(city).unwrap();
     assert!(loc.unrest_pct > 0, "chronic unmet need should raise unrest");
-    assert!(loc.population < 1_000_000, "sustained unrest should suppress or reverse growth");
+    assert!(
+        loc.population < 1_000_000,
+        "sustained unrest should suppress or reverse growth"
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -1417,16 +1830,24 @@ fn faction_ai_produces_toward_a_real_toe_shortage_when_it_can() {
     // Meridian, plus the raw ore a mech-assembly recipe needs.
     let veyra_forge = w.create_location("Veyra Yard", LocationKind::FactorySite, (1, 1));
     let factory = w.create_factory(s.veyra, veyra_forge, 1).unwrap();
-    let mech_tooling_design =
-        w.define_design("Talon Assembly Line", AssetKind::FactoryTooling, vec![], None, Some(s.talon_design))
-            .unwrap();
+    let mech_tooling_design = w
+        .define_design(
+            "Talon Assembly Line",
+            AssetKind::FactoryTooling,
+            vec![],
+            None,
+            Some(s.talon_design),
+        )
+        .unwrap();
     let tooling = w
         .seed_asset(
             s.veyra,
             mech_tooling_design,
             veyra_forge,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "pre-war mech line".into() },
+            AssetOrigin::SeededHistorical {
+                note: "pre-war mech line".into(),
+            },
             None,
         )
         .unwrap();
@@ -1439,7 +1860,9 @@ fn faction_ai_produces_toward_a_real_toe_shortage_when_it_can() {
                 def,
                 veyra_forge,
                 QualityGrade::Standard,
-                AssetOrigin::SeededHistorical { note: "pre-war plant".into() },
+                AssetOrigin::SeededHistorical {
+                    note: "pre-war plant".into(),
+                },
             )
             .unwrap();
         w.fit_factory_component(factory, comp).unwrap();
@@ -1448,23 +1871,39 @@ fn faction_ai_produces_toward_a_real_toe_shortage_when_it_can() {
         "Assemble Talon",
         vec![(s.iron_ore, 100)],
         vec![],
-        RecipeOutputs::SerialAssets { design: s.talon_design, count: 1 },
+        RecipeOutputs::SerialAssets {
+            design: s.talon_design,
+            count: 1,
+        },
         1,
         Some(mech_tooling_design),
     );
-    w.produce_from_mine(s.redrock_mine, s.veyra, s.iron_ore, 500, QualityGrade::Standard)
-        .and_then(|ore| w.admin_move_lot(ore, LocationRef::Site(veyra_forge), None))
-        .unwrap();
+    w.produce_from_mine(
+        s.redrock_mine,
+        s.veyra,
+        s.iron_ore,
+        500,
+        QualityGrade::Standard,
+    )
+    .and_then(|ore| w.admin_move_lot(ore, LocationRef::Site(veyra_forge), None))
+    .unwrap();
 
     // Veyra is short one Talon for the lance (2 seeded vs 3 needed). Register
     // the standing goal and let the faction AI phase of tick() act on it.
-    w.set_faction_goal(s.veyra, s.lance_template, s.meridian).unwrap();
+    w.set_faction_goal(s.veyra, s.lance_template, s.meridian)
+        .unwrap();
     let before = w.events().len();
     w.tick();
-    let started = w.events()[before..]
-        .iter()
-        .any(|e| matches!(e.kind, adona_sim_legacy::events::EventKind::FactionProcurementStarted { .. }));
-    assert!(started, "faction AI did not start production toward its real TO&E shortage");
+    let started = w.events()[before..].iter().any(|e| {
+        matches!(
+            e.kind,
+            adona_sim_legacy::events::EventKind::FactionProcurementStarted { .. }
+        )
+    });
+    assert!(
+        started,
+        "faction AI did not start production toward its real TO&E shortage"
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -1475,16 +1914,24 @@ fn faction_ai_orders_missing_inputs_when_it_cannot_produce_yet() {
 
     let veyra_forge = w.create_location("Veyra Yard", LocationKind::FactorySite, (1, 1));
     let factory = w.create_factory(s.veyra, veyra_forge, 1).unwrap();
-    let mech_tooling_design =
-        w.define_design("Talon Assembly Line", AssetKind::FactoryTooling, vec![], None, Some(s.talon_design))
-            .unwrap();
+    let mech_tooling_design = w
+        .define_design(
+            "Talon Assembly Line",
+            AssetKind::FactoryTooling,
+            vec![],
+            None,
+            Some(s.talon_design),
+        )
+        .unwrap();
     let tooling = w
         .seed_asset(
             s.veyra,
             mech_tooling_design,
             veyra_forge,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "pre-war mech line".into() },
+            AssetOrigin::SeededHistorical {
+                note: "pre-war mech line".into(),
+            },
             None,
         )
         .unwrap();
@@ -1497,7 +1944,9 @@ fn faction_ai_orders_missing_inputs_when_it_cannot_produce_yet() {
                 def,
                 veyra_forge,
                 QualityGrade::Standard,
-                AssetOrigin::SeededHistorical { note: "pre-war plant".into() },
+                AssetOrigin::SeededHistorical {
+                    note: "pre-war plant".into(),
+                },
             )
             .unwrap();
         w.fit_factory_component(factory, comp).unwrap();
@@ -1506,19 +1955,29 @@ fn faction_ai_orders_missing_inputs_when_it_cannot_produce_yet() {
         "Assemble Talon",
         vec![(s.iron_ore, 100)],
         vec![],
-        RecipeOutputs::SerialAssets { design: s.talon_design, count: 1 },
+        RecipeOutputs::SerialAssets {
+            design: s.talon_design,
+            count: 1,
+        },
         1,
         Some(mech_tooling_design),
     );
     // Deliberately no ore this time: Veyra has the line but not the input.
 
-    w.set_faction_goal(s.veyra, s.lance_template, s.meridian).unwrap();
+    w.set_faction_goal(s.veyra, s.lance_template, s.meridian)
+        .unwrap();
     let before = w.events().len();
     w.tick();
-    let ordered = w.events()[before..]
-        .iter()
-        .any(|e| matches!(e.kind, adona_sim_legacy::events::EventKind::FactionProcurementOrdered { .. }));
-    assert!(ordered, "faction AI did not fall back to ordering the missing recipe input");
+    let ordered = w.events()[before..].iter().any(|e| {
+        matches!(
+            e.kind,
+            adona_sim_legacy::events::EventKind::FactionProcurementOrdered { .. }
+        )
+    });
+    assert!(
+        ordered,
+        "faction AI did not fall back to ordering the missing recipe input"
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -1533,7 +1992,9 @@ fn intel_relays_decay_confidence_and_never_touch_the_source() {
             s.truck_design,
             s.redrock_mine,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare truck".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare truck".into(),
+            },
             None,
         )
         .unwrap();
@@ -1556,18 +2017,27 @@ fn intel_relays_decay_confidence_and_never_touch_the_source() {
     let hop2 = w.relay_intel(hop1, s.merc, 30).unwrap();
 
     let original = w.intel_record(sighting).unwrap().clone();
-    assert_eq!(original.confidence_pct, 90, "relaying must not mutate the source record");
+    assert_eq!(
+        original.confidence_pct, 90,
+        "relaying must not mutate the source record"
+    );
     assert_eq!(original.observer, Some(s.veyra));
 
     let h1 = w.intel_record(hop1).unwrap();
     assert_eq!(h1.confidence_pct, 72); // 90 * (100-20)/100
-    assert_eq!(h1.observer, None, "a relay is secondhand, not the original witness");
+    assert_eq!(
+        h1.observer, None,
+        "a relay is secondhand, not the original witness"
+    );
     assert_eq!(h1.chain, vec![s.veyra, s.authority]);
     assert_eq!(h1.derived_from, Some(sighting));
 
     let h2 = w.intel_record(hop2).unwrap();
     assert_eq!(h2.confidence_pct, 50); // 72 * (100-30)/100 = 50.4 -> 50
-    assert!(h2.corruption_pct > h1.corruption_pct, "corruption should climb with each hop");
+    assert!(
+        h2.corruption_pct > h1.corruption_pct,
+        "corruption should climb with each hop"
+    );
     assert_eq!(h2.chain, vec![s.veyra, s.authority, s.merc]);
 }
 
@@ -1582,7 +2052,9 @@ fn misinformation_is_flagged_and_still_points_at_a_real_subject() {
             s.truck_design,
             s.redrock_mine,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare truck".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare truck".into(),
+            },
             None,
         )
         .unwrap();
@@ -1627,7 +2099,9 @@ fn intel_staleness_covers_assets_formations_and_stockpiles() {
             s.talon_design,
             s.meridian,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare mech, not part of the lance".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare mech, not part of the lance".into(),
+            },
             None,
         )
         .unwrap();
@@ -1636,7 +2110,11 @@ fn intel_staleness_covers_assets_formations_and_stockpiles() {
         .unwrap();
     assert_eq!(w.intel_is_stale(sighting).unwrap(), Some(false));
     w.transfer_asset(mech, s.merc).unwrap(); // ownership change alone must not move it
-    assert_eq!(w.intel_is_stale(sighting).unwrap(), Some(false), "ownership change is not relocation");
+    assert_eq!(
+        w.intel_is_stale(sighting).unwrap(),
+        Some(false),
+        "ownership change is not relocation"
+    );
 
     // Formation staleness: assembling elsewhere makes the sighting stale.
     w.seed_asset(
@@ -1644,13 +2122,24 @@ fn intel_staleness_covers_assets_formations_and_stockpiles() {
         s.talon_design,
         s.meridian,
         QualityGrade::Standard,
-        AssetOrigin::SeededHistorical { note: "reserve mech".into() },
+        AssetOrigin::SeededHistorical {
+            note: "reserve mech".into(),
+        },
         None,
     )
     .unwrap();
-    let formation = w.try_assemble_formation(s.veyra, s.lance_template, "First Lance", s.meridian).unwrap();
+    let formation = w
+        .try_assemble_formation(s.veyra, s.lance_template, "First Lance", s.meridian)
+        .unwrap();
     let formation_intel = w
-        .record_observation(None, IntelSubject::Formation(formation), s.meridian, "assembling", 100, 0)
+        .record_observation(
+            None,
+            IntelSubject::Formation(formation),
+            s.meridian,
+            "assembling",
+            100,
+            0,
+        )
         .unwrap();
     assert_eq!(w.intel_is_stale(formation_intel).unwrap(), Some(false));
 
@@ -1658,7 +2147,14 @@ fn intel_staleness_covers_assets_formations_and_stockpiles() {
     // makes it stale.
     let depot = w.create_stockpile(s.karth, s.meridian, false).unwrap();
     let stockpile_intel = w
-        .record_observation(None, IntelSubject::StockpileSite(s.meridian), s.meridian, "quiet", 80, 0)
+        .record_observation(
+            None,
+            IntelSubject::StockpileSite(s.meridian),
+            s.meridian,
+            "quiet",
+            80,
+            0,
+        )
         .unwrap();
     assert_eq!(w.intel_is_stale(stockpile_intel).unwrap(), Some(false));
     let plate = w
@@ -1669,7 +2165,9 @@ fn intel_staleness_covers_assets_formations_and_stockpiles() {
             QualityGrade::Standard,
             LegalStatus::Legitimate,
             s.meridian,
-            LotOrigin::SeededHistorical { note: "fresh delivery".into() },
+            LotOrigin::SeededHistorical {
+                note: "fresh delivery".into(),
+            },
         )
         .unwrap();
     w.deposit_lot(plate, depot).unwrap();
@@ -1684,17 +2182,24 @@ fn price_index_moves_toward_real_trades_but_smooths() {
     // No trade has happened yet at 50 cr/unit for armor plate.
     assert_eq!(w.price_index(s.market, s.armor_plate), None);
 
-    let listing = w.list_lot_for_sale(s.karth, s.market, s.armor_lot, 50).unwrap();
+    let listing = w
+        .list_lot_for_sale(s.karth, s.market, s.armor_lot, 50)
+        .unwrap();
     w.execute_purchase(listing, s.veyra, 100).unwrap();
     assert_eq!(w.price_index(s.market, s.armor_plate), Some(50));
     w.cancel_listing(listing).unwrap();
 
     // A much higher second trade nudges the index up, but does not jump to
     // it outright (75/25 smoothing) — anti-oscillation.
-    let listing2 = w.list_lot_for_sale(s.karth, s.market, s.armor_lot, 200).unwrap();
+    let listing2 = w
+        .list_lot_for_sale(s.karth, s.market, s.armor_lot, 200)
+        .unwrap();
     w.execute_purchase(listing2, s.veyra, 100).unwrap();
     let idx = w.price_index(s.market, s.armor_plate).unwrap();
-    assert!(idx > 50 && idx < 200, "index should move toward but not jump to the new trade: {idx}");
+    assert!(
+        idx > 50 && idx < 200,
+        "index should move toward but not jump to the new trade: {idx}"
+    );
     assert_eq!(idx, (50 * 3 + 200) / 4);
 }
 
@@ -1708,26 +2213,43 @@ fn mech_designs_require_exactly_five_components() {
         w.define_design(
             "Bad Mech",
             AssetKind::Mech,
-            vec![ComponentSlot { name: "Only Slot".into(), accepts: vec![def] }],
+            vec![ComponentSlot {
+                name: "Only Slot".into(),
+                accepts: vec![def]
+            }],
             None,
             None,
         ),
-        Err(SimError::InvalidSlotCount { kind: AssetKind::Mech, got: 1 })
+        Err(SimError::InvalidSlotCount {
+            kind: AssetKind::Mech,
+            got: 1
+        })
     );
 
     // Exactly five is required, not "five or more".
     let six_slots: Vec<_> = (0..6)
-        .map(|i| ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] })
+        .map(|i| ComponentSlot {
+            name: format!("Slot {i}"),
+            accepts: vec![def],
+        })
         .collect();
     assert_eq!(
         w.define_design("Overloaded Mech", AssetKind::Mech, six_slots, None, None),
-        Err(SimError::InvalidSlotCount { kind: AssetKind::Mech, got: 6 })
+        Err(SimError::InvalidSlotCount {
+            kind: AssetKind::Mech,
+            got: 6
+        })
     );
 
     let five_slots: Vec<_> = (0..5)
-        .map(|i| ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] })
+        .map(|i| ComponentSlot {
+            name: format!("Slot {i}"),
+            accepts: vec![def],
+        })
         .collect();
-    assert!(w.define_design("Fine Mech", AssetKind::Mech, five_slots, None, None).is_ok());
+    assert!(w
+        .define_design("Fine Mech", AssetKind::Mech, five_slots, None, None)
+        .is_ok());
 }
 
 #[test]
@@ -1735,18 +2257,51 @@ fn equipment_designs_require_five_or_six_components() {
     let mut w = World::new(1);
     let def = w.define_component_def("Some Part", 1, ComponentCategory::MechOrEquipment);
     let slots_of = |n: usize| -> Vec<ComponentSlot> {
-        (0..n).map(|i| ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }).collect()
+        (0..n)
+            .map(|i| ComponentSlot {
+                name: format!("Slot {i}"),
+                accepts: vec![def],
+            })
+            .collect()
     };
 
     assert_eq!(
         w.define_design("Bad Weapon", AssetKind::Weapon, slots_of(4), None, None),
-        Err(SimError::InvalidSlotCount { kind: AssetKind::Weapon, got: 4 })
+        Err(SimError::InvalidSlotCount {
+            kind: AssetKind::Weapon,
+            got: 4
+        })
     );
-    assert!(w.define_design("Fine Weapon (5)", AssetKind::Weapon, slots_of(5), None, None).is_ok());
-    assert!(w.define_design("Fine Equipment (6)", AssetKind::Equipment, slots_of(6), None, None).is_ok());
+    assert!(w
+        .define_design(
+            "Fine Weapon (5)",
+            AssetKind::Weapon,
+            slots_of(5),
+            None,
+            None
+        )
+        .is_ok());
+    assert!(w
+        .define_design(
+            "Fine Equipment (6)",
+            AssetKind::Equipment,
+            slots_of(6),
+            None,
+            None
+        )
+        .is_ok());
     assert_eq!(
-        w.define_design("Bad Equipment", AssetKind::Equipment, slots_of(7), None, None),
-        Err(SimError::InvalidSlotCount { kind: AssetKind::Equipment, got: 7 })
+        w.define_design(
+            "Bad Equipment",
+            AssetKind::Equipment,
+            slots_of(7),
+            None,
+            None
+        ),
+        Err(SimError::InvalidSlotCount {
+            kind: AssetKind::Equipment,
+            got: 7
+        })
     );
 }
 
@@ -1758,15 +2313,18 @@ fn factories_cannot_produce_until_all_five_sub_systems_are_fitted() {
     // A brand new factory has tooling installed via build_scenario, but this
     // one gets none of the five sub-system components.
     let bare_factory = w.create_factory(s.karth, s.forge, 1).unwrap();
-    let bare_tooling_design =
-        w.define_design("Bare Line", AssetKind::FactoryTooling, vec![], None, None).unwrap();
+    let bare_tooling_design = w
+        .define_design("Bare Line", AssetKind::FactoryTooling, vec![], None, None)
+        .unwrap();
     let bare_tooling = w
         .seed_asset(
             s.karth,
             bare_tooling_design,
             s.forge,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare tooling".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare tooling".into(),
+            },
             None,
         )
         .unwrap();
@@ -1776,12 +2334,24 @@ fn factories_cannot_produce_until_all_five_sub_systems_are_fitted() {
         "Roll Armor Plate (bare factory)",
         vec![(s.iron_ore, 10)],
         vec![],
-        RecipeOutputs::Commodity { commodity: s.armor_plate, quantity: 5 },
+        RecipeOutputs::Commodity {
+            commodity: s.armor_plate,
+            quantity: 5,
+        },
         1,
         None,
     );
-    let ore = w.produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 10, QualityGrade::Standard).unwrap();
-    w.admin_move_lot(ore, LocationRef::Site(s.forge), None).unwrap();
+    let ore = w
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            10,
+            QualityGrade::Standard,
+        )
+        .unwrap();
+    w.admin_move_lot(ore, LocationRef::Site(s.forge), None)
+        .unwrap();
 
     match w.start_production(bare_factory, recipe, &[ore], &[]) {
         Err(SimError::FactoryIncomplete { factory, missing }) => {
@@ -1793,8 +2363,17 @@ fn factories_cannot_produce_until_all_five_sub_systems_are_fitted() {
 
     // s.factory (from build_scenario) already has all five fitted, so the
     // identical recipe runs there without a FactoryIncomplete error.
-    let ore2 = w.produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 10, QualityGrade::Standard).unwrap();
-    w.admin_move_lot(ore2, LocationRef::Site(s.forge), None).unwrap();
+    let ore2 = w
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            10,
+            QualityGrade::Standard,
+        )
+        .unwrap();
+    w.admin_move_lot(ore2, LocationRef::Site(s.forge), None)
+        .unwrap();
     assert!(w.start_production(s.factory, recipe, &[ore2], &[]).is_ok());
 }
 
@@ -1804,35 +2383,60 @@ fn retooling_burns_real_money_and_imposes_downtime() {
     let w = &mut s.world;
 
     let karth_before = w.actor(s.karth).unwrap().treasury;
-    let new_tooling_design =
-        w.define_design("Second Line", AssetKind::FactoryTooling, vec![], None, None).unwrap();
+    let new_tooling_design = w
+        .define_design("Second Line", AssetKind::FactoryTooling, vec![], None, None)
+        .unwrap();
     let new_tooling = w
         .seed_asset(
             s.karth,
             new_tooling_design,
             s.forge,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "spare tooling".into() },
+            AssetOrigin::SeededHistorical {
+                note: "spare tooling".into(),
+            },
             None,
         )
         .unwrap();
     w.install_tooling(s.factory, new_tooling, 2_000, 3).unwrap();
-    assert_eq!(w.actor(s.karth).unwrap().treasury, karth_before - 2_000, "retool cost was not charged");
+    assert_eq!(
+        w.actor(s.karth).unwrap().treasury,
+        karth_before - 2_000,
+        "retool cost was not charged"
+    );
 
     // Downtime blocks production until the retool window passes.
     let recipe = w.define_recipe(
         "Roll Armor Plate (post-retool)",
         vec![(s.iron_ore, 10)],
         vec![],
-        RecipeOutputs::Commodity { commodity: s.armor_plate, quantity: 5 },
+        RecipeOutputs::Commodity {
+            commodity: s.armor_plate,
+            quantity: 5,
+        },
         1,
         None,
     );
-    let ore = w.produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 10, QualityGrade::Standard).unwrap();
-    w.admin_move_lot(ore, LocationRef::Site(s.forge), None).unwrap();
-    assert!(matches!(w.start_production(s.factory, recipe, &[ore], &[]), Err(SimError::InvalidState(_))));
+    let ore = w
+        .produce_from_mine(
+            s.redrock_mine,
+            s.karth,
+            s.iron_ore,
+            10,
+            QualityGrade::Standard,
+        )
+        .unwrap();
+    w.admin_move_lot(ore, LocationRef::Site(s.forge), None)
+        .unwrap();
+    assert!(matches!(
+        w.start_production(s.factory, recipe, &[ore], &[]),
+        Err(SimError::InvalidState(_))
+    ));
 
-    assert!(w.check_invariants().is_empty(), "burned retool money violated conservation");
+    assert!(
+        w.check_invariants().is_empty(),
+        "burned retool money violated conservation"
+    );
 }
 
 #[test]
@@ -1845,9 +2449,21 @@ fn mine_reserves_deplete_for_real() {
         adona_sim_legacy::locations::MineReserves::Finite { remaining: 1_000 },
     )
     .unwrap();
-    w.produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 800, QualityGrade::Standard)
-        .unwrap();
-    match w.produce_from_mine(s.redrock_mine, s.karth, s.iron_ore, 800, QualityGrade::Standard) {
+    w.produce_from_mine(
+        s.redrock_mine,
+        s.karth,
+        s.iron_ore,
+        800,
+        QualityGrade::Standard,
+    )
+    .unwrap();
+    match w.produce_from_mine(
+        s.redrock_mine,
+        s.karth,
+        s.iron_ore,
+        800,
+        QualityGrade::Standard,
+    ) {
         Err(SimError::InsufficientQuantity { missing, .. }) => assert_eq!(missing, 600),
         other => panic!("mined ore that is not in the ground: {other:?}"),
     }
@@ -1869,11 +2485,17 @@ fn three_way_standoff_cascades_through_all_factions_in_one_tick() {
 
     let mech_slots: Vec<_> = (0..5)
         .map(|i| {
-            let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
-            ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+            let def =
+                w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
+            ComponentSlot {
+                name: format!("Slot {i}"),
+                accepts: vec![def],
+            }
         })
         .collect();
-    let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+    let design = w
+        .define_design("Grunt", AssetKind::Mech, mech_slots, None, None)
+        .unwrap();
 
     let make_formation = |w: &mut World, owner: ActorId, n: u32| -> FormationId {
         let mut assets = Vec::new();
@@ -1884,15 +2506,25 @@ fn three_way_standoff_cascades_through_all_factions_in_one_tick() {
                     design,
                     site,
                     QualityGrade::Standard,
-                    AssetOrigin::SeededHistorical { note: "line mech".into() },
+                    AssetOrigin::SeededHistorical {
+                        note: "line mech".into(),
+                    },
                     None,
                 )
                 .unwrap(),
             );
         }
-        let template =
-            w.define_toe_template("Ad Hoc", "line", vec![ToeSlot { role: "Line".into(), design, count: n }]);
-        w.try_assemble_formation(owner, template, "Ad Hoc Force", site).unwrap()
+        let template = w.define_toe_template(
+            "Ad Hoc",
+            "line",
+            vec![ToeSlot {
+                role: "Line".into(),
+                design,
+                count: n,
+            }],
+        );
+        w.try_assemble_formation(owner, template, "Ad Hoc Force", site)
+            .unwrap()
     };
     make_formation(&mut w, karth, 5);
     make_formation(&mut w, veyra, 5);
@@ -1904,7 +2536,10 @@ fn three_way_standoff_cascades_through_all_factions_in_one_tick() {
         .iter()
         .filter(|e| matches!(&e.kind, EventKind::BattleResolved { .. }))
         .count();
-    assert_eq!(battles, 2, "a three-way standoff must cascade through two pairwise battles in one tick");
+    assert_eq!(
+        battles, 2,
+        "a three-way standoff must cascade through two pairwise battles in one tick"
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -1921,11 +2556,20 @@ fn entrenched_defenders_resist_attacks_that_would_beat_a_fresh_capture() {
 
         let mech_slots: Vec<_> = (0..5)
             .map(|i| {
-                let def = w.define_component_def(&format!("Part {i}"), 1, ComponentCategory::MechOrEquipment);
-                ComponentSlot { name: format!("Slot {i}"), accepts: vec![def] }
+                let def = w.define_component_def(
+                    &format!("Part {i}"),
+                    1,
+                    ComponentCategory::MechOrEquipment,
+                );
+                ComponentSlot {
+                    name: format!("Slot {i}"),
+                    accepts: vec![def],
+                }
             })
             .collect();
-        let design = w.define_design("Grunt", AssetKind::Mech, mech_slots, None, None).unwrap();
+        let design = w
+            .define_design("Grunt", AssetKind::Mech, mech_slots, None, None)
+            .unwrap();
 
         for _ in 0..days_held {
             w.tick();
@@ -1946,7 +2590,9 @@ fn entrenched_defenders_resist_attacks_that_would_beat_a_fresh_capture() {
                     design,
                     site,
                     QualityGrade::Standard,
-                    AssetOrigin::SeededHistorical { note: "attacker".into() },
+                    AssetOrigin::SeededHistorical {
+                        note: "attacker".into(),
+                    },
                     None,
                 )
                 .unwrap(),
@@ -1960,21 +2606,32 @@ fn entrenched_defenders_resist_attacks_that_would_beat_a_fresh_capture() {
                     design,
                     site,
                     QualityGrade::Standard,
-                    AssetOrigin::SeededHistorical { note: "defender".into() },
+                    AssetOrigin::SeededHistorical {
+                        note: "defender".into(),
+                    },
                     None,
                 )
                 .unwrap(),
             );
         }
-        (w, site, attacker, attacker_assets, defender, defender_assets)
+        (
+            w,
+            site,
+            attacker,
+            attacker_assets,
+            defender,
+            defender_assets,
+        )
     };
 
-    let (mut fresh_world, site, attacker, attacker_assets, defender, defender_assets) = make_world(0);
+    let (mut fresh_world, site, attacker, attacker_assets, defender, defender_assets) =
+        make_world(0);
     let fresh_outcome = fresh_world
         .resolve_battle(site, attacker, &attacker_assets, defender, &defender_assets)
         .unwrap();
 
-    let (mut dug_in_world, site, attacker, attacker_assets, defender, defender_assets) = make_world(30);
+    let (mut dug_in_world, site, attacker, attacker_assets, defender, defender_assets) =
+        make_world(30);
     let dug_in_outcome = dug_in_world
         .resolve_battle(site, attacker, &attacker_assets, defender, &defender_assets)
         .unwrap();
@@ -2013,12 +2670,18 @@ fn mines_are_discovered_procedurally_and_are_reachable() {
         }
     }
     let mine = discovered.expect("no mine was procedurally discovered within 500 days");
-    let loc = w.location(mine).expect("discovered mine must be a real location");
+    let loc = w
+        .location(mine)
+        .expect("discovered mine must be a real location");
     assert_eq!(loc.kind, LocationKind::Mine);
     assert!(loc.mine_reserves.is_some());
 
-    let reachable = w.routes_iter().any(|r| r.from == mine) && w.routes_iter().any(|r| r.to == mine);
-    assert!(reachable, "a discovered mine must have routes connecting it to the existing map both ways");
+    let reachable =
+        w.routes_iter().any(|r| r.from == mine) && w.routes_iter().any(|r| r.to == mine);
+    assert!(
+        reachable,
+        "a discovered mine must have routes connecting it to the existing map both ways"
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -2048,12 +2711,19 @@ fn generate_tiered_material_chain_is_generic_not_adona_specific() {
     assert_eq!(handles.commodities.len(), 3);
     assert_eq!(handles.component_defs.len(), 3);
     assert_eq!(handles.convert_recipes.len(), 3);
-    assert_eq!(handles.refine_recipes.len(), 2, "N tiers must produce N-1 refining steps");
+    assert_eq!(
+        handles.refine_recipes.len(),
+        2,
+        "N tiers must produce N-1 refining steps"
+    );
 
     for (i, &commodity) in handles.commodities.iter().enumerate() {
         let def = w.commodity(commodity).unwrap();
         assert_eq!(def.tier, (i + 1) as u8);
-        assert!(def.name.contains("Zorblax"), "generated commodity name must use the caller's material name");
+        assert!(
+            def.name.contains("Zorblax"),
+            "generated commodity name must use the caller's material name"
+        );
     }
     for (i, &def_id) in handles.component_defs.iter().enumerate() {
         let def = w.component_def(def_id).unwrap();
@@ -2072,32 +2742,67 @@ fn recipe_component_inputs_consume_real_components_and_fail_cleanly_when_short()
     let mut s = build_scenario(42);
     let w = &mut s.world;
 
-    let input_def = w.define_component_def("Test Input Part", 1, ComponentCategory::MechOrEquipment);
-    let output_def = w.define_component_def("Test Output Part", 2, ComponentCategory::MechOrEquipment);
+    let input_def =
+        w.define_component_def("Test Input Part", 1, ComponentCategory::MechOrEquipment);
+    let output_def =
+        w.define_component_def("Test Output Part", 2, ComponentCategory::MechOrEquipment);
     let recipe = w.define_recipe(
         "Assemble Test Output Part",
         vec![],
-        vec![ComponentRequirement { accepts: vec![input_def], count: 2 }],
-        RecipeOutputs::Components { def: output_def, count: 1 },
+        vec![ComponentRequirement {
+            accepts: vec![input_def],
+            count: 2,
+        }],
+        RecipeOutputs::Components {
+            def: output_def,
+            count: 1,
+        },
         1,
         None,
     );
 
     let c1 = w
-        .seed_component(s.karth, input_def, s.forge, QualityGrade::Standard, AssetOrigin::SeededHistorical { note: "part".into() })
+        .seed_component(
+            s.karth,
+            input_def,
+            s.forge,
+            QualityGrade::Standard,
+            AssetOrigin::SeededHistorical {
+                note: "part".into(),
+            },
+        )
         .unwrap();
     match w.start_production(s.factory, recipe, &[], &[c1]) {
         Err(SimError::InsufficientComponents { missing, .. }) => assert_eq!(missing, 1),
         other => panic!("started production without enough real components: {other:?}"),
     }
-    assert_eq!(w.component(c1).unwrap().placement, ComponentPlacement::Loose(LocationRef::Site(s.forge)));
+    assert_eq!(
+        w.component(c1).unwrap().placement,
+        ComponentPlacement::Loose(LocationRef::Site(s.forge))
+    );
 
     let c2 = w
-        .seed_component(s.karth, input_def, s.forge, QualityGrade::Standard, AssetOrigin::SeededHistorical { note: "part".into() })
+        .seed_component(
+            s.karth,
+            input_def,
+            s.forge,
+            QualityGrade::Standard,
+            AssetOrigin::SeededHistorical {
+                note: "part".into(),
+            },
+        )
         .unwrap();
-    let job = w.start_production(s.factory, recipe, &[], &[c1, c2]).unwrap();
-    assert_eq!(w.component(c1).unwrap().placement, ComponentPlacement::Consumed(job));
-    assert_eq!(w.component(c2).unwrap().placement, ComponentPlacement::Consumed(job));
+    let job = w
+        .start_production(s.factory, recipe, &[], &[c1, c2])
+        .unwrap();
+    assert_eq!(
+        w.component(c1).unwrap().placement,
+        ComponentPlacement::Consumed(job)
+    );
+    assert_eq!(
+        w.component(c2).unwrap().placement,
+        ComponentPlacement::Consumed(job)
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -2111,15 +2816,35 @@ fn tick_location_yields_produce_automatically_for_the_controller() {
     let mine = w.create_location("Test Mine", LocationKind::Mine, (0, 0));
     let ore = w.define_commodity("Test Ore", UnitOfMeasure::Kilograms, 1, 1);
     w.set_territory_controller(mine, Some(karth)).unwrap();
-    w.add_location_yield(mine, ore, 20, adona_sim_legacy::locations::MineReserves::Finite { remaining: 25 }).unwrap();
+    w.add_location_yield(
+        mine,
+        ore,
+        20,
+        adona_sim_legacy::locations::MineReserves::Finite { remaining: 25 },
+    )
+    .unwrap();
 
     w.tick();
-    let total: u64 = w.lots_iter().filter(|l| l.commodity == ore && l.owner == karth).map(|l| l.quantity).sum();
-    assert_eq!(total, 20, "location must auto-yield without any manual produce_from_mine call");
+    let total: u64 = w
+        .lots_iter()
+        .filter(|l| l.commodity == ore && l.owner == karth)
+        .map(|l| l.quantity)
+        .sum();
+    assert_eq!(
+        total, 20,
+        "location must auto-yield without any manual produce_from_mine call"
+    );
 
     w.tick();
-    let total_after_depletion: u64 = w.lots_iter().filter(|l| l.commodity == ore && l.owner == karth).map(|l| l.quantity).sum();
-    assert_eq!(total_after_depletion, 20, "a depleted yield must not produce more than its remaining reserve");
+    let total_after_depletion: u64 = w
+        .lots_iter()
+        .filter(|l| l.commodity == ore && l.owner == karth)
+        .map(|l| l.quantity)
+        .sum();
+    assert_eq!(
+        total_after_depletion, 20,
+        "a depleted yield must not produce more than its remaining reserve"
+    );
     assert!(w.check_invariants().is_empty());
 }
 
@@ -2135,21 +2860,49 @@ fn tick_factory_auto_production_prefers_highest_tier_runnable_recipe() {
     let low_out = w.define_commodity("Low Grade Plate", UnitOfMeasure::Kilograms, 2, 1);
     let high_in = w.define_commodity("High Grade Ore", UnitOfMeasure::Kilograms, 8, 1);
     let high_out = w.define_commodity("High Grade Plate", UnitOfMeasure::Kilograms, 9, 1);
-    let recipe_low =
-        w.define_recipe("Low Refine", vec![(low_in, 10)], vec![], RecipeOutputs::Commodity { commodity: low_out, quantity: 5 }, 1, None);
+    let recipe_low = w.define_recipe(
+        "Low Refine",
+        vec![(low_in, 10)],
+        vec![],
+        RecipeOutputs::Commodity {
+            commodity: low_out,
+            quantity: 5,
+        },
+        1,
+        None,
+    );
     let recipe_high = w.define_recipe(
         "High Refine",
         vec![(high_in, 10)],
         vec![],
-        RecipeOutputs::Commodity { commodity: high_out, quantity: 5 },
+        RecipeOutputs::Commodity {
+            commodity: high_out,
+            quantity: 5,
+        },
         1,
         None,
     );
 
-    w.seed_lot(s.karth, low_in, 10, QualityGrade::Standard, LegalStatus::Legitimate, s.forge, LotOrigin::SeededHistorical { note: "ore".into() })
-        .unwrap();
-    w.seed_lot(s.karth, high_in, 10, QualityGrade::Standard, LegalStatus::Legitimate, s.forge, LotOrigin::SeededHistorical { note: "ore".into() })
-        .unwrap();
+    w.seed_lot(
+        s.karth,
+        low_in,
+        10,
+        QualityGrade::Standard,
+        LegalStatus::Legitimate,
+        s.forge,
+        LotOrigin::SeededHistorical { note: "ore".into() },
+    )
+    .unwrap();
+    w.seed_lot(
+        s.karth,
+        high_in,
+        10,
+        QualityGrade::Standard,
+        LegalStatus::Legitimate,
+        s.forge,
+        LotOrigin::SeededHistorical { note: "ore".into() },
+    )
+    .unwrap();
 
     let before = w.events().len();
     w.tick();
@@ -2160,7 +2913,11 @@ fn tick_factory_auto_production_prefers_highest_tier_runnable_recipe() {
             _ => None,
         })
         .collect();
-    assert_eq!(started, vec![recipe_high], "an idle factory must prefer the highest-tier runnable recipe");
+    assert_eq!(
+        started,
+        vec![recipe_high],
+        "an idle factory must prefer the highest-tier runnable recipe"
+    );
     assert_ne!(started.first(), Some(&recipe_low));
     assert!(w.check_invariants().is_empty());
 }
@@ -2173,14 +2930,24 @@ fn tick_factory_auto_production_prefers_tooled_recipe_over_higher_tier_untooled(
     let mut s = build_scenario(42);
     let w = &mut s.world;
 
-    let tooling_design = w.define_design("Bespoke Line", AssetKind::FactoryTooling, vec![], None, None).unwrap();
+    let tooling_design = w
+        .define_design(
+            "Bespoke Line",
+            AssetKind::FactoryTooling,
+            vec![],
+            None,
+            None,
+        )
+        .unwrap();
     let tooling = w
         .seed_asset(
             s.karth,
             tooling_design,
             s.forge,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "line".into() },
+            AssetOrigin::SeededHistorical {
+                note: "line".into(),
+            },
             None,
         )
         .unwrap();
@@ -2192,7 +2959,10 @@ fn tick_factory_auto_production_prefers_tooled_recipe_over_higher_tier_untooled(
         "Bespoke Run",
         vec![(bespoke_in, 10)],
         vec![],
-        RecipeOutputs::Commodity { commodity: bespoke_out, quantity: 5 },
+        RecipeOutputs::Commodity {
+            commodity: bespoke_out,
+            quantity: 5,
+        },
         1,
         Some(tooling_design),
     );
@@ -2202,15 +2972,34 @@ fn tick_factory_auto_production_prefers_tooled_recipe_over_higher_tier_untooled(
         "Untooled High-Tier Run",
         vec![(untooled_in, 10)],
         vec![],
-        RecipeOutputs::Commodity { commodity: untooled_out, quantity: 5 },
+        RecipeOutputs::Commodity {
+            commodity: untooled_out,
+            quantity: 5,
+        },
         1,
         None,
     );
 
-    w.seed_lot(s.karth, bespoke_in, 10, QualityGrade::Standard, LegalStatus::Legitimate, s.forge, LotOrigin::SeededHistorical { note: "in".into() })
-        .unwrap();
-    w.seed_lot(s.karth, untooled_in, 10, QualityGrade::Standard, LegalStatus::Legitimate, s.forge, LotOrigin::SeededHistorical { note: "in".into() })
-        .unwrap();
+    w.seed_lot(
+        s.karth,
+        bespoke_in,
+        10,
+        QualityGrade::Standard,
+        LegalStatus::Legitimate,
+        s.forge,
+        LotOrigin::SeededHistorical { note: "in".into() },
+    )
+    .unwrap();
+    w.seed_lot(
+        s.karth,
+        untooled_in,
+        10,
+        QualityGrade::Standard,
+        LegalStatus::Legitimate,
+        s.forge,
+        LotOrigin::SeededHistorical { note: "in".into() },
+    )
+    .unwrap();
 
     let before = w.events().len();
     w.tick();
@@ -2221,6 +3010,10 @@ fn tick_factory_auto_production_prefers_tooled_recipe_over_higher_tier_untooled(
             _ => None,
         })
         .collect();
-    assert_eq!(started, vec![recipe_tooled], "a tooled-and-ready recipe must win even over a higher-tier untooled one");
+    assert_eq!(
+        started,
+        vec![recipe_tooled],
+        "a tooled-and-ready recipe must win even over a higher-tier untooled one"
+    );
     assert!(w.check_invariants().is_empty());
 }

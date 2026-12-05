@@ -178,27 +178,44 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
             MaterialChain { seed: m, handles }
         })
         .collect();
-    let material_by_key: HashMap<&str, &MaterialChain> =
-        material_chains.iter().map(|c| (c.seed.key.as_str(), c)).collect();
+    let material_by_key: HashMap<&str, &MaterialChain> = material_chains
+        .iter()
+        .map(|c| (c.seed.key.as_str(), c))
+        .collect();
 
     // --- The Universal Mech: one design, assembled from one component per
     // material, any tier accepted --------------------------------------
     let mech_slots: Vec<ComponentSlot> = material_chains
         .iter()
-        .map(|c| ComponentSlot { name: c.seed.component_role.clone(), accepts: c.handles.component_defs.clone() })
+        .map(|c| ComponentSlot {
+            name: c.seed.component_role.clone(),
+            accepts: c.handles.component_defs.clone(),
+        })
         .collect();
     let universal_mech_design = w
         .define_design("Universal Mech", AssetKind::Mech, mech_slots, None, None)
         .map_err(|e| format!("universal mech design: {e}"))?;
     let assembly_tooling_design = w
-        .define_design("Universal Mech Assembly Line", AssetKind::FactoryTooling, vec![], None, Some(universal_mech_design))
+        .define_design(
+            "Universal Mech Assembly Line",
+            AssetKind::FactoryTooling,
+            vec![],
+            None,
+            Some(universal_mech_design),
+        )
         .map_err(|e| format!("universal mech assembly tooling design: {e}"))?;
-    let assembly_requirements = material_chains.iter().map(|c| c.handles.any_tier_requirement(1)).collect();
+    let assembly_requirements = material_chains
+        .iter()
+        .map(|c| c.handles.any_tier_requirement(1))
+        .collect();
     let assembly_recipe = w.define_recipe(
         "Assemble Universal Mech",
         vec![],
         assembly_requirements,
-        RecipeOutputs::SerialAssets { design: universal_mech_design, count: 1 },
+        RecipeOutputs::SerialAssets {
+            design: universal_mech_design,
+            count: 1,
+        },
         seed.economy.assembly_duration_days,
         Some(assembly_tooling_design),
     );
@@ -214,10 +231,20 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
             let def_id = material_by_key
                 .get(slot.component_def_key.as_str())
                 .and_then(|c| c.handles.component_defs.first().copied())
-                .ok_or_else(|| format!("design {:?} slot {:?}: unknown component_def_key {:?}", d.key, slot.name, slot.component_def_key))?;
-            slots.push(ComponentSlot { name: slot.name.clone(), accepts: vec![def_id] });
+                .ok_or_else(|| {
+                    format!(
+                        "design {:?} slot {:?}: unknown component_def_key {:?}",
+                        d.key, slot.name, slot.component_def_key
+                    )
+                })?;
+            slots.push(ComponentSlot {
+                name: slot.name.clone(),
+                accepts: vec![def_id],
+            });
         }
-        let id = w.define_design(&d.name, d.kind, slots, d.cargo_capacity_kg, None).map_err(|e| format!("design {:?}: {e}", d.key))?;
+        let id = w
+            .define_design(&d.name, d.kind, slots, d.cargo_capacity_kg, None)
+            .map_err(|e| format!("design {:?}: {e}", d.key))?;
         designs.insert(&d.key, id);
     }
 
@@ -226,7 +253,8 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
     for l in &seed.locations {
         let id = w.create_location(&l.name, l.kind, l.position);
         if let Some(reserves) = l.mine_reserves {
-            w.configure_mine(id, reserves).map_err(|e| format!("location {:?}: {e}", l.key))?;
+            w.configure_mine(id, reserves)
+                .map_err(|e| format!("location {:?}: {e}", l.key))?;
         }
         if let Some(material_key) = &l.yields_material_key {
             let commodity = raw_commodity_for(&material_by_key, material_key, &l.key)?;
@@ -237,9 +265,14 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
         locations.insert(&l.key, id);
     }
     for r in &seed.routes {
-        let from = *locations.get(r.from_key.as_str()).ok_or_else(|| format!("route: unknown from_key {:?}", r.from_key))?;
-        let to = *locations.get(r.to_key.as_str()).ok_or_else(|| format!("route: unknown to_key {:?}", r.to_key))?;
-        w.create_route(from, to, r.distance_days).map_err(|e| format!("route {:?}->{:?}: {e}", r.from_key, r.to_key))?;
+        let from = *locations
+            .get(r.from_key.as_str())
+            .ok_or_else(|| format!("route: unknown from_key {:?}", r.from_key))?;
+        let to = *locations
+            .get(r.to_key.as_str())
+            .ok_or_else(|| format!("route: unknown to_key {:?}", r.to_key))?;
+        w.create_route(from, to, r.distance_days)
+            .map_err(|e| format!("route {:?}->{:?}: {e}", r.from_key, r.to_key))?;
     }
 
     // --- Factions ----------------------------------------------------------
@@ -250,25 +283,36 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
 
     // Controllers deferred until faction ids exist.
     for l in &seed.locations {
-        let Some(controller_key) = &l.controller_key else { continue };
+        let Some(controller_key) = &l.controller_key else {
+            continue;
+        };
         let site = locations[l.key.as_str()];
-        let controller = *faction_ids
-            .get(controller_key.as_str())
-            .ok_or_else(|| format!("location {:?}: unknown controller_key {:?}", l.key, controller_key))?;
-        w.set_territory_controller(site, Some(controller)).map_err(|e| format!("location {:?}: {e}", l.key))?;
+        let controller = *faction_ids.get(controller_key.as_str()).ok_or_else(|| {
+            format!(
+                "location {:?}: unknown controller_key {:?}",
+                l.key, controller_key
+            )
+        })?;
+        w.set_territory_controller(site, Some(controller))
+            .map_err(|e| format!("location {:?}: {e}", l.key))?;
     }
 
     for f in &seed.factions {
         let owner = faction_ids[f.key.as_str()];
-        let home = *locations
-            .get(f.home_location_key.as_str())
-            .ok_or_else(|| format!("faction {:?}: unknown home_location_key {:?}", f.key, f.home_location_key))?;
+        let home = *locations.get(f.home_location_key.as_str()).ok_or_else(|| {
+            format!(
+                "faction {:?}: unknown home_location_key {:?}",
+                f.key, f.home_location_key
+            )
+        })?;
 
         // Population + tax (issue #7): a real, if simple, city economy so
         // treasuries and population actually move tick over tick. A real
         // civilian-goods economy is future work (see module doc TODO).
-        w.configure_city(home, f.population, Some(owner), vec![]).map_err(|e| format!("faction {:?}: {e}", f.key))?;
-        w.set_tax_rate(home, f.tax_rate_per_capita).map_err(|e| format!("faction {:?}: {e}", f.key))?;
+        w.configure_city(home, f.population, Some(owner), vec![])
+            .map_err(|e| format!("faction {:?}: {e}", f.key))?;
+        w.set_tax_rate(home, f.tax_rate_per_capita)
+            .map_err(|e| format!("faction {:?}: {e}", f.key))?;
 
         // Self-sufficient economy: one independent yield line per material,
         // right at home, so the faction's own factories (also at home) can
@@ -280,7 +324,9 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
                 home,
                 chain.handles.commodities[0],
                 seed.economy.mine_yield_per_day,
-                MineReserves::Finite { remaining: seed.economy.mine_starting_reserve },
+                MineReserves::Finite {
+                    remaining: seed.economy.mine_starting_reserve,
+                },
             )
             .map_err(|e| format!("faction {:?} yield: {e}", f.key))?;
         }
@@ -297,7 +343,9 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
                 assembly_tooling_design,
                 home,
                 QualityGrade::Standard,
-                AssetOrigin::SeededHistorical { note: format!("{} pre-war assembly line", f.name) },
+                AssetOrigin::SeededHistorical {
+                    note: format!("{} pre-war assembly line", f.name),
+                },
                 None,
             )
             .map_err(|e| format!("faction {:?} assembly tooling: {e}", f.key))?;
@@ -316,12 +364,20 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
         // marching and never fighting.
         let mut toe_slots = Vec::with_capacity(f.toe.len());
         for slot in &f.toe {
-            let design = *designs
-                .get(slot.design_key.as_str())
-                .ok_or_else(|| format!("faction {:?} TO&E: unknown design_key {:?}", f.key, slot.design_key))?;
-            toe_slots.push(ToeSlot { role: slot.role.clone(), design, count: slot.count });
+            let design = *designs.get(slot.design_key.as_str()).ok_or_else(|| {
+                format!(
+                    "faction {:?} TO&E: unknown design_key {:?}",
+                    f.key, slot.design_key
+                )
+            })?;
+            toe_slots.push(ToeSlot {
+                role: slot.role.clone(),
+                design,
+                count: slot.count,
+            });
         }
-        let template: ToeTemplateId = w.define_toe_template(&format!("{} TO&E", f.name), &f.doctrine, toe_slots);
+        let template: ToeTemplateId =
+            w.define_toe_template(&format!("{} TO&E", f.name), &f.doctrine, toe_slots);
 
         for slot in &f.toe {
             let design = designs[slot.design_key.as_str()];
@@ -331,7 +387,9 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
                     design,
                     home,
                     QualityGrade::Standard,
-                    AssetOrigin::SeededHistorical { note: format!("{} pre-war garrison", f.name) },
+                    AssetOrigin::SeededHistorical {
+                        note: format!("{} pre-war garrison", f.name),
+                    },
                     None,
                 )
                 .map_err(|e| format!("faction {:?}: seeding {:?}: {e}", f.key, slot.design_key))?;
@@ -340,18 +398,27 @@ pub fn build_world(seed: &WorldSeedFile) -> Result<World, String> {
             let role_template = w.define_toe_template(
                 &format!("{} {} Squad", f.name, slot.role),
                 &f.doctrine,
-                vec![ToeSlot { role: slot.role.clone(), design, count: slot.count }],
+                vec![ToeSlot {
+                    role: slot.role.clone(),
+                    design,
+                    count: slot.count,
+                }],
             );
-            w.try_assemble_formation(owner, role_template, &format!("{} {}", f.name, slot.role), home)
-                .map_err(|e| format!("faction {:?}: assembling {:?}: {e:?}", f.key, slot.role))?;
+            w.try_assemble_formation(
+                owner,
+                role_template,
+                &format!("{} {}", f.name, slot.role),
+                home,
+            )
+            .map_err(|e| format!("faction {:?}: assembling {:?}: {e:?}", f.key, slot.role))?;
         }
 
-        w.set_faction_goal(owner, template, home).map_err(|e| format!("faction {:?}: {e}", f.key))?;
+        w.set_faction_goal(owner, template, home)
+            .map_err(|e| format!("faction {:?}: {e}", f.key))?;
     }
 
     Ok(w)
 }
-
 
 fn raw_commodity_for(
     material_by_key: &HashMap<&str, &MaterialChain>,
@@ -361,15 +428,24 @@ fn raw_commodity_for(
     material_by_key
         .get(material_key)
         .and_then(|c| c.handles.commodities.first().copied())
-        .ok_or_else(|| format!("location {context_key:?}: unknown yields_material_key {material_key:?}"))
+        .ok_or_else(|| {
+            format!("location {context_key:?}: unknown yields_material_key {material_key:?}")
+        })
 }
 
 /// A factory at `site` for `owner` with all five fixed sub-system
 /// components fitted (labor, assembly line, power, control, QA) — the same
 /// "operational from day one" pattern the engine's own tests use, generic
 /// over any owner/site.
-fn seed_operational_factory(w: &mut World, owner: ActorId, site: LocationId, label: &str) -> Result<FactoryId, String> {
-    let factory = w.create_factory(owner, site, 1).map_err(|e| format!("{label} factory: {e}"))?;
+fn seed_operational_factory(
+    w: &mut World,
+    owner: ActorId,
+    site: LocationId,
+    label: &str,
+) -> Result<FactoryId, String> {
+    let factory = w
+        .create_factory(owner, site, 1)
+        .map_err(|e| format!("{label} factory: {e}"))?;
     for category in ComponentCategory::FACTORY_SLOTS {
         let def = w.define_component_def(&format!("{label} Factory Sub-System"), 1, category);
         let comp = w
@@ -378,10 +454,13 @@ fn seed_operational_factory(w: &mut World, owner: ActorId, site: LocationId, lab
                 def,
                 site,
                 QualityGrade::Standard,
-                AssetOrigin::SeededHistorical { note: format!("{label} pre-war plant equipment") },
+                AssetOrigin::SeededHistorical {
+                    note: format!("{label} pre-war plant equipment"),
+                },
             )
             .map_err(|e| format!("{label} factory: {e}"))?;
-        w.fit_factory_component(factory, comp).map_err(|e| format!("{label} factory: {e}"))?;
+        w.fit_factory_component(factory, comp)
+            .map_err(|e| format!("{label} factory: {e}"))?;
     }
     Ok(factory)
 }
@@ -408,24 +487,42 @@ mod tests {
     #[test]
     fn real_world_seed_builds_a_consistent_seven_faction_economy() {
         let file = load_real_seed();
-        assert_eq!(file.factions.len(), 7, "expected exactly 7 factions in world_seed.json");
-        assert_eq!(file.materials.len(), 5, "the Universal Mech needs exactly 5 materials/slots");
+        assert_eq!(
+            file.factions.len(),
+            7,
+            "expected exactly 7 factions in world_seed.json"
+        );
+        assert_eq!(
+            file.materials.len(),
+            5,
+            "the Universal Mech needs exactly 5 materials/slots"
+        );
 
         let w = build_world(&file).expect("world_seed.json must build a valid World");
 
         let actor_names: Vec<String> = w.actors_iter().map(|a| a.name.clone()).collect();
         for expected in EXPECTED_FACTIONS {
-            assert!(actor_names.iter().any(|n| n == expected), "missing faction actor {expected:?}");
+            assert!(
+                actor_names.iter().any(|n| n == expected),
+                "missing faction actor {expected:?}"
+            );
         }
 
         for f in &file.factions {
-            let owner = w.actors_iter().find(|a| a.name == f.name).map(|a| a.id).expect("faction actor must exist");
+            let owner = w
+                .actors_iter()
+                .find(|a| a.name == f.name)
+                .map(|a| a.id)
+                .expect("faction actor must exist");
 
             // One formation per TO&E role, never one combined formation —
             // a single combined formation leaves the deployment AI's
             // "always keep one garrison behind" rule nothing to ever send
             // out (see CLAUDE.md and crates/adona-sim/src/faction_ai.rs).
-            let faction_formations: Vec<_> = w.formations_iter().filter(|form| form.owner == owner).collect();
+            let faction_formations: Vec<_> = w
+                .formations_iter()
+                .filter(|form| form.owner == owner)
+                .collect();
             assert_eq!(
                 faction_formations.len(),
                 f.toe.len(),
@@ -433,12 +530,29 @@ mod tests {
                 f.key
             );
             for formation in &faction_formations {
-                assert!(!formation.assets.is_empty(), "faction {:?} formation {:?} has no real assets", f.key, formation.id);
+                assert!(
+                    !formation.assets.is_empty(),
+                    "faction {:?} formation {:?} has no real assets",
+                    f.key,
+                    formation.id
+                );
             }
 
-            let home = w.locations_iter().find(|l| l.name == homes_by_key(&file, &f.home_location_key)).unwrap();
-            assert_eq!(home.controller, Some(owner), "faction {:?} does not control its own home site", f.key);
-            assert!(home.population > 0, "faction {:?} home site has no population", f.key);
+            let home = w
+                .locations_iter()
+                .find(|l| l.name == homes_by_key(&file, &f.home_location_key))
+                .unwrap();
+            assert_eq!(
+                home.controller,
+                Some(owner),
+                "faction {:?} does not control its own home site",
+                f.key
+            );
+            assert!(
+                home.population > 0,
+                "faction {:?} home site has no population",
+                f.key
+            );
             assert_eq!(
                 home.tax_rate_per_capita, f.tax_rate_per_capita,
                 "faction {:?} home site tax rate must match the seed data (0 is valid for factions like the Drone Remnant with no economy)",
@@ -455,13 +569,25 @@ mod tests {
             );
 
             let owned_factories = w.factories_iter().filter(|fac| fac.owner == owner).count();
-            assert_eq!(owned_factories, 3, "faction {:?} must have 2 refineries + 1 assembly factory", f.key);
+            assert_eq!(
+                owned_factories, 3,
+                "faction {:?} must have 2 refineries + 1 assembly factory",
+                f.key
+            );
             for factory in w.factories_iter().filter(|fac| fac.owner == owner) {
-                assert!(factory.is_operational(), "faction {:?} factory {:?} is not operational", f.key, factory.id);
+                assert!(
+                    factory.is_operational(),
+                    "faction {:?} factory {:?} is not operational",
+                    f.key,
+                    factory.id
+                );
             }
         }
 
-        assert!(w.check_invariants().is_empty(), "seeded world must satisfy every hard invariant");
+        assert!(
+            w.check_invariants().is_empty(),
+            "seeded world must satisfy every hard invariant"
+        );
     }
 
     /// End-to-end proof the bottom-up chain actually produces a mech with
@@ -476,10 +602,16 @@ mod tests {
             w.tick();
         }
 
-        let manufactured = w
-            .assets_iter()
-            .any(|a| matches!(a.origin, adona_sim::assets::AssetOrigin::Manufactured { .. }));
-        assert!(manufactured, "no faction manufactured a real asset from its own economy within 400 days");
+        let manufactured = w.assets_iter().any(|a| {
+            matches!(
+                a.origin,
+                adona_sim::assets::AssetOrigin::Manufactured { .. }
+            )
+        });
+        assert!(
+            manufactured,
+            "no faction manufactured a real asset from its own economy within 400 days"
+        );
         assert!(w.check_invariants().is_empty());
     }
 
@@ -511,12 +643,20 @@ mod tests {
             }
         }
 
-        assert!(marched, "no formation ever marched off its home site within 120 days");
+        assert!(
+            marched,
+            "no formation ever marched off its home site within 120 days"
+        );
         assert!(fought, "no battle was ever resolved within 120 days");
         assert!(w.check_invariants().is_empty());
     }
 
     fn homes_by_key<'a>(file: &'a WorldSeedFile, key: &str) -> &'a str {
-        &file.locations.iter().find(|l| l.key == key).expect("home_location_key must resolve").name
+        &file
+            .locations
+            .iter()
+            .find(|l| l.key == key)
+            .expect("home_location_key must resolve")
+            .name
     }
 }

@@ -75,12 +75,19 @@ impl World {
     }
 
     /// Move credits into a treasury.
-    pub(crate) fn credit(&mut self, actor: ActorId, amount: Credits) -> Result<(), crate::SimError> {
+    pub(crate) fn credit(
+        &mut self,
+        actor: ActorId,
+        amount: Credits,
+    ) -> Result<(), crate::SimError> {
         let a = self
             .actors
             .get_mut(&actor)
             .ok_or(crate::SimError::UnknownActor(actor))?;
-        a.treasury = a.treasury.checked_add(amount).ok_or(crate::SimError::Overflow)?;
+        a.treasury = a
+            .treasury
+            .checked_add(amount)
+            .ok_or(crate::SimError::Overflow)?;
         Ok(())
     }
 
@@ -89,7 +96,11 @@ impl World {
     /// "Taxation, if population is tracked"). Like a seed treasury, this
     /// grows `money_issued` because real credits are entering circulation
     /// from outside any actor's treasury, not moving between actors.
-    pub(crate) fn issue_money(&mut self, actor: ActorId, amount: Credits) -> Result<(), crate::SimError> {
+    pub(crate) fn issue_money(
+        &mut self,
+        actor: ActorId,
+        amount: Credits,
+    ) -> Result<(), crate::SimError> {
         self.credit(actor, amount)?;
         self.money_issued = self.money_issued.saturating_add(amount as i128);
         Ok(())

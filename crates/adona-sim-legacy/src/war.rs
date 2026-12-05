@@ -32,14 +32,26 @@ impl World {
         // O(formations), and sites with nobody on them cost nothing at all.
         let mut by_site: BTreeMap<LocationId, BTreeMap<ActorId, Vec<AssetId>>> = BTreeMap::new();
         for f in self.formations.values() {
-            let Some(site) = f.current_site() else { continue };
-            by_site.entry(site).or_default().entry(f.owner).or_default().extend(f.assets.iter().copied());
+            let Some(site) = f.current_site() else {
+                continue;
+            };
+            by_site
+                .entry(site)
+                .or_default()
+                .entry(f.owner)
+                .or_default()
+                .extend(f.assets.iter().copied());
         }
         for (site, mut by_owner) in by_site {
             // Only units that are still combat-capable (condition > 0) can
             // fight; wrecks from an earlier battle this tick don't refight.
             for assets in by_owner.values_mut() {
-                assets.retain(|a| self.assets.get(a).map(|x| x.condition_pct > 0).unwrap_or(false));
+                assets.retain(|a| {
+                    self.assets
+                        .get(a)
+                        .map(|x| x.condition_pct > 0)
+                        .unwrap_or(false)
+                });
             }
             by_owner.retain(|_, assets| !assets.is_empty());
             if by_owner.len() < 2 {
@@ -55,8 +67,14 @@ impl World {
             // ActorId as a deterministic tie-break, matching the old
             // behavior for that case only.
             let controller = self.locations[&site].controller;
-            let initial_defender = controller.filter(|c| owners.contains(c)).unwrap_or(owners[0]);
-            let challengers: Vec<ActorId> = owners.iter().copied().filter(|&o| o != initial_defender).collect();
+            let initial_defender = controller
+                .filter(|c| owners.contains(c))
+                .unwrap_or(owners[0]);
+            let challengers: Vec<ActorId> = owners
+                .iter()
+                .copied()
+                .filter(|&o| o != initial_defender)
+                .collect();
 
             let mut defender = initial_defender;
             let mut defender_assets = by_owner[&defender].clone();
@@ -65,13 +83,22 @@ impl World {
                     break;
                 }
                 let mut challenger_assets = by_owner[&challenger].clone();
-                challenger_assets.retain(|a| self.assets.get(a).map(|x| x.condition_pct > 0).unwrap_or(false));
+                challenger_assets.retain(|a| {
+                    self.assets
+                        .get(a)
+                        .map(|x| x.condition_pct > 0)
+                        .unwrap_or(false)
+                });
                 if challenger_assets.is_empty() {
                     continue;
                 }
-                let Ok(outcome) =
-                    self.resolve_battle(site, challenger, &challenger_assets, defender, &defender_assets)
-                else {
+                let Ok(outcome) = self.resolve_battle(
+                    site,
+                    challenger,
+                    &challenger_assets,
+                    defender,
+                    &defender_assets,
+                ) else {
                     continue;
                 };
                 let (winner, mut winner_assets) = if outcome.attacker_won {
@@ -79,7 +106,11 @@ impl World {
                 } else {
                     (defender, defender_assets.clone())
                 };
-                let losses = if outcome.attacker_won { &outcome.attacker_losses } else { &outcome.defender_losses };
+                let losses = if outcome.attacker_won {
+                    &outcome.attacker_losses
+                } else {
+                    &outcome.defender_losses
+                };
                 winner_assets.retain(|a| !losses.contains(a));
                 defender = winner;
                 defender_assets = winner_assets;

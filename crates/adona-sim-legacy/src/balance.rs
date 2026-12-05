@@ -132,7 +132,10 @@ pub struct ProductionBalance {
 
 impl Default for ProductionBalance {
     fn default() -> Self {
-        ProductionBalance { poor_roll_below_pct: 10, fine_roll_at_or_above_pct: 90 }
+        ProductionBalance {
+            poor_roll_below_pct: 10,
+            fine_roll_at_or_above_pct: 90,
+        }
     }
 }
 

@@ -131,7 +131,12 @@ pub enum LocationRef {
 }
 
 impl World {
-    pub fn create_location(&mut self, name: &str, kind: LocationKind, position: (i64, i64)) -> LocationId {
+    pub fn create_location(
+        &mut self,
+        name: &str,
+        kind: LocationKind,
+        position: (i64, i64),
+    ) -> LocationId {
         let id = LocationId(self.alloc());
         let mine_reserves = if kind == LocationKind::Mine {
             Some(MineReserves::Infinite)
@@ -178,8 +183,16 @@ impl World {
         if !self.commodities.contains_key(&commodity) {
             return Err(SimError::UnknownCommodity(commodity));
         }
-        let loc = self.locations.get_mut(&location).ok_or(SimError::UnknownLocation(location))?;
-        loc.yields.push(LocationYield { commodity, quantity_per_day, reserves, open_lot: None });
+        let loc = self
+            .locations
+            .get_mut(&location)
+            .ok_or(SimError::UnknownLocation(location))?;
+        loc.yields.push(LocationYield {
+            commodity,
+            quantity_per_day,
+            reserves,
+            open_lot: None,
+        });
         self.push_event(EventKind::AdminEdit {
             operator: None,
             description: format!("added a {quantity_per_day}/day yield to {location}"),
@@ -211,7 +224,9 @@ impl World {
 
         for (location, controller, index, commodity, quantity) in due {
             let open_lot = self.locations[&location].yields[index].open_lot;
-            let lot = match open_lot.filter(|lot| self.yield_can_top_up(*lot, location, controller, commodity, quantity)) {
+            let lot = match open_lot.filter(|lot| {
+                self.yield_can_top_up(*lot, location, controller, commodity, quantity)
+            }) {
                 Some(lot) => {
                     // `yield_can_top_up` just proved this lot exists and that
                     // the addition cannot overflow.
@@ -237,9 +252,15 @@ impl World {
             let line = &mut self.locations.get_mut(&location).unwrap().yields[index];
             line.open_lot = Some(lot);
             if let MineReserves::Finite { remaining } = line.reserves {
-                line.reserves = MineReserves::Finite { remaining: remaining.saturating_sub(quantity) };
+                line.reserves = MineReserves::Finite {
+                    remaining: remaining.saturating_sub(quantity),
+                };
             }
-            self.push_event(EventKind::MineYield { mine: location, lot, quantity });
+            self.push_event(EventKind::MineYield {
+                mine: location,
+                lot,
+                quantity,
+            });
         }
     }
 
@@ -258,7 +279,9 @@ impl World {
         commodity: CommodityId,
         quantity: u64,
     ) -> bool {
-        let Some(l) = self.lots.get(&lot) else { return false };
+        let Some(l) = self.lots.get(&lot) else {
+            return false;
+        };
         l.state == LotState::Active
             && l.owner == controller
             && l.commodity == commodity
@@ -298,8 +321,15 @@ impl World {
     }
 
     /// Set a city's per-capita tax rate credited to its authority each day.
-    pub fn set_tax_rate(&mut self, city: LocationId, rate_per_capita: Credits) -> Result<(), SimError> {
-        let loc = self.locations.get_mut(&city).ok_or(SimError::UnknownLocation(city))?;
+    pub fn set_tax_rate(
+        &mut self,
+        city: LocationId,
+        rate_per_capita: Credits,
+    ) -> Result<(), SimError> {
+        let loc = self
+            .locations
+            .get_mut(&city)
+            .ok_or(SimError::UnknownLocation(city))?;
         loc.tax_rate_per_capita = rate_per_capita;
         self.push_event(EventKind::AdminEdit {
             operator: None,
@@ -322,20 +352,32 @@ impl World {
 
         // Built once for this whole tick, instead of rescanning every lot
         // in the world for every civilian need at every city.
-        let mut lots_by_owner_site_commodity: BTreeMap<(ActorId, LocationId, CommodityId), Vec<LotId>> = BTreeMap::new();
+        let mut lots_by_owner_site_commodity: BTreeMap<
+            (ActorId, LocationId, CommodityId),
+            Vec<LotId>,
+        > = BTreeMap::new();
         for (lid, lot) in &self.lots {
             if lot.state != LotState::Active {
                 continue;
             }
             if let Some(site) = self.resolve_site(lot.location) {
-                lots_by_owner_site_commodity.entry((lot.owner, site, lot.commodity)).or_default().push(*lid);
+                lots_by_owner_site_commodity
+                    .entry((lot.owner, site, lot.commodity))
+                    .or_default()
+                    .push(*lid);
             }
         }
 
         for city in cities {
             let (authority, needs, population, tax_rate, unrest) = {
                 let l = &self.locations[&city];
-                (l.authority, l.civilian_needs.clone(), l.population, l.tax_rate_per_capita, l.unrest_pct)
+                (
+                    l.authority,
+                    l.civilian_needs.clone(),
+                    l.population,
+                    l.tax_rate_per_capita,
+                    l.unrest_pct,
+                )
             };
 
             let mut any_shortfall = !needs.is_empty() && authority.is_none();
@@ -353,7 +395,8 @@ impl World {
                         let have = self.lots[&lid].quantity;
                         let take = remaining.min(have);
                         if take > 0 {
-                            self.consume_lot_quantity(lid, take).expect("checked colocated active lot");
+                            self.consume_lot_quantity(lid, take)
+                                .expect("checked colocated active lot");
                             remaining -= take;
                         }
                     }
@@ -411,7 +454,10 @@ impl World {
             }
         }
         let day = self.clock.day;
-        let loc = self.locations.get_mut(&site).ok_or(SimError::UnknownLocation(site))?;
+        let loc = self
+            .locations
+            .get_mut(&site)
+            .ok_or(SimError::UnknownLocation(site))?;
         loc.controller = controller;
         loc.controlled_since = day;
         self.push_event(EventKind::AdminEdit {
@@ -526,9 +572,12 @@ impl World {
         let reserves = if self.rng.roll_percent() < INFINITE_CHANCE_PCT {
             MineReserves::Infinite
         } else {
-            MineReserves::Finite { remaining: 5_000 + self.rng.roll_range(45_000) }
+            MineReserves::Finite {
+                remaining: 5_000 + self.rng.roll_range(45_000),
+            }
         };
-        self.configure_mine(mine, reserves).expect("mine was just created");
+        self.configure_mine(mine, reserves)
+            .expect("mine was just created");
 
         // Connect both directions: convoys and marching formations only
         // travel along a route from their current site, so a one-way link

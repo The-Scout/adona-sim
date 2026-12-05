@@ -103,10 +103,19 @@ pub struct ComponentDef {
 /// purchase are ownership-change events in the log, not origin rewrites.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum AssetOrigin {
-    Manufactured { factory: FactoryId, job: ProductionJobId },
-    SeededHistorical { note: String },
-    Imported { source: String },
-    AdminPlaced { operator: ActorId },
+    Manufactured {
+        factory: FactoryId,
+        job: ProductionJobId,
+    },
+    SeededHistorical {
+        note: String,
+    },
+    Imported {
+        source: String,
+    },
+    AdminPlaced {
+        operator: ActorId,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -169,13 +178,19 @@ impl World {
     ) -> Result<DesignId, SimError> {
         match kind {
             AssetKind::Mech if slots.len() != MECH_COMPONENT_SLOTS => {
-                return Err(SimError::InvalidSlotCount { kind, got: slots.len() });
+                return Err(SimError::InvalidSlotCount {
+                    kind,
+                    got: slots.len(),
+                });
             }
             AssetKind::Weapon | AssetKind::Equipment
                 if !(EQUIPMENT_COMPONENT_SLOTS_MIN..=EQUIPMENT_COMPONENT_SLOTS_MAX)
                     .contains(&slots.len()) =>
             {
-                return Err(SimError::InvalidSlotCount { kind, got: slots.len() });
+                return Err(SimError::InvalidSlotCount {
+                    kind,
+                    got: slots.len(),
+                });
             }
             _ => {}
         }
@@ -279,7 +294,14 @@ impl World {
         if !self.locations.contains_key(&site) {
             return Err(SimError::UnknownLocation(site));
         }
-        self.create_asset_raw(owner, design, LocationRef::Site(site), origin, quality, name)
+        self.create_asset_raw(
+            owner,
+            design,
+            LocationRef::Site(site),
+            origin,
+            quality,
+            name,
+        )
     }
 
     /// Seed a loose component instance.
@@ -302,7 +324,13 @@ impl World {
         if !self.locations.contains_key(&site) {
             return Err(SimError::UnknownLocation(site));
         }
-        self.create_component_raw(owner, def, ComponentPlacement::Loose(LocationRef::Site(site)), origin, quality)
+        self.create_component_raw(
+            owner,
+            def,
+            ComponentPlacement::Loose(LocationRef::Site(site)),
+            origin,
+            quality,
+        )
     }
 
     pub(crate) fn create_component_raw(
@@ -356,7 +384,10 @@ impl World {
             (c.def, c.owner, c.placement.clone())
         };
         let (asset_design, asset_owner, asset_location) = {
-            let a = self.assets.get(&asset).ok_or(SimError::UnknownAsset(asset))?;
+            let a = self
+                .assets
+                .get(&asset)
+                .ok_or(SimError::UnknownAsset(asset))?;
             (a.design, a.owner, a.location)
         };
         let comp_category = self
@@ -374,9 +405,17 @@ impl World {
         let slot_def = design
             .slots
             .get(slot as usize)
-            .ok_or(SimError::IncompatibleComponent { component, asset, slot })?;
+            .ok_or(SimError::IncompatibleComponent {
+                component,
+                asset,
+                slot,
+            })?;
         if !slot_def.accepts.contains(&comp_def) {
-            return Err(SimError::IncompatibleComponent { component, asset, slot });
+            return Err(SimError::IncompatibleComponent {
+                component,
+                asset,
+                slot,
+            });
         }
         if comp_owner != asset_owner {
             return Err(SimError::NotOwner { actor: comp_owner });
@@ -386,7 +425,9 @@ impl World {
                 return Err(SimError::InvalidState("component is already fitted".into()))
             }
             ComponentPlacement::Consumed(_) => {
-                return Err(SimError::InvalidState("component was already consumed by production".into()))
+                return Err(SimError::InvalidState(
+                    "component was already consumed by production".into(),
+                ))
             }
             ComponentPlacement::Loose(loc) => {
                 if self.resolve_site(loc).is_none()
@@ -399,9 +440,12 @@ impl World {
         if self.assets[&asset].fitted.contains_key(&slot) {
             return Err(SimError::SlotOccupied { asset, slot });
         }
-        self.assets.get_mut(&asset).unwrap().fitted.insert(slot, component);
-        self.components.get_mut(&component).unwrap().placement =
-            ComponentPlacement::Fitted(asset);
+        self.assets
+            .get_mut(&asset)
+            .unwrap()
+            .fitted
+            .insert(slot, component);
+        self.components.get_mut(&component).unwrap().placement = ComponentPlacement::Fitted(asset);
         self.push_event(EventKind::ComponentFitted {
             component,
             asset,
@@ -448,7 +492,9 @@ impl World {
                 return Err(SimError::InvalidState("component is already fitted".into()))
             }
             ComponentPlacement::Consumed(_) => {
-                return Err(SimError::InvalidState("component was already consumed by production".into()))
+                return Err(SimError::InvalidState(
+                    "component was already consumed by production".into(),
+                ))
             }
             ComponentPlacement::Loose(loc) => {
                 if self.resolve_site(loc) != Some(f.site) {
@@ -459,7 +505,11 @@ impl World {
         if f.components.contains_key(&category) {
             return Err(SimError::FactorySlotOccupied { factory, category });
         }
-        self.factories.get_mut(&factory).unwrap().components.insert(category, component);
+        self.factories
+            .get_mut(&factory)
+            .unwrap()
+            .components
+            .insert(category, component);
         self.components.get_mut(&component).unwrap().placement =
             ComponentPlacement::FittedFactory(factory);
         self.push_event(EventKind::ComponentFittedToFactory {
@@ -477,7 +527,10 @@ impl World {
             return Err(SimError::UnknownActor(to));
         }
         let (from, fitted) = {
-            let a = self.assets.get_mut(&asset).ok_or(SimError::UnknownAsset(asset))?;
+            let a = self
+                .assets
+                .get_mut(&asset)
+                .ok_or(SimError::UnknownAsset(asset))?;
             let from = a.owner;
             a.owner = to;
             (from, a.fitted.values().copied().collect::<Vec<_>>())
@@ -493,7 +546,11 @@ impl World {
 
     /// Stow a lot inside a serial cargo container. The container must be a
     /// CargoContainer and physically colocated with the lot.
-    pub fn stow_lot_in_container(&mut self, lot: LotId, container: AssetId) -> Result<(), SimError> {
+    pub fn stow_lot_in_container(
+        &mut self,
+        lot: LotId,
+        container: AssetId,
+    ) -> Result<(), SimError> {
         let container_asset = self
             .assets
             .get(&container)
@@ -506,7 +563,11 @@ impl World {
             return Err(SimError::InvalidAssetKind(container));
         }
         let container_site = self.resolve_site(container_asset.location);
-        let lot_loc = self.lots.get(&lot).ok_or(SimError::UnknownLot(lot))?.location;
+        let lot_loc = self
+            .lots
+            .get(&lot)
+            .ok_or(SimError::UnknownLot(lot))?
+            .location;
         if container_site.is_none() || self.resolve_site(lot_loc) != container_site {
             return Err(SimError::NotColocated);
         }
@@ -514,9 +575,16 @@ impl World {
     }
 
     /// Internal asset move.
-    pub(crate) fn move_asset_raw(&mut self, asset: AssetId, to: LocationRef) -> Result<(), SimError> {
+    pub(crate) fn move_asset_raw(
+        &mut self,
+        asset: AssetId,
+        to: LocationRef,
+    ) -> Result<(), SimError> {
         let from = {
-            let a = self.assets.get_mut(&asset).ok_or(SimError::UnknownAsset(asset))?;
+            let a = self
+                .assets
+                .get_mut(&asset)
+                .ok_or(SimError::UnknownAsset(asset))?;
             let from = a.location;
             a.location = to;
             from
@@ -526,7 +594,10 @@ impl World {
     }
 
     pub(crate) fn asset_kind(&self, asset: AssetId) -> Result<AssetKind, SimError> {
-        let a = self.assets.get(&asset).ok_or(SimError::UnknownAsset(asset))?;
+        let a = self
+            .assets
+            .get(&asset)
+            .ok_or(SimError::UnknownAsset(asset))?;
         Ok(self
             .designs
             .get(&a.design)

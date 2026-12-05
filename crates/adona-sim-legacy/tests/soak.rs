@@ -53,15 +53,34 @@ fn build_war_economy(seed: u64) -> World {
     let slots: Vec<ComponentSlot> = MATERIALS
         .iter()
         .zip(&chains)
-        .map(|(material, chain)| ComponentSlot { name: format!("{material} Slot"), accepts: chain.component_defs.clone() })
+        .map(|(material, chain)| ComponentSlot {
+            name: format!("{material} Slot"),
+            accepts: chain.component_defs.clone(),
+        })
         .collect();
-    let mech = w.define_design("Soak Mech", AssetKind::Mech, slots, None, None).unwrap();
-    let line = w.define_design("Soak Mech Line", AssetKind::FactoryTooling, vec![], None, Some(mech)).unwrap();
+    let mech = w
+        .define_design("Soak Mech", AssetKind::Mech, slots, None, None)
+        .unwrap();
+    let line = w
+        .define_design(
+            "Soak Mech Line",
+            AssetKind::FactoryTooling,
+            vec![],
+            None,
+            Some(mech),
+        )
+        .unwrap();
     w.define_recipe(
         "Assemble Soak Mech",
         vec![],
-        chains.iter().map(|chain| chain.any_tier_requirement(1)).collect(),
-        RecipeOutputs::SerialAssets { design: mech, count: 1 },
+        chains
+            .iter()
+            .map(|chain| chain.any_tier_requirement(1))
+            .collect(),
+        RecipeOutputs::SerialAssets {
+            design: mech,
+            count: 1,
+        },
         3,
         Some(line),
     );
@@ -70,43 +89,90 @@ fn build_war_economy(seed: u64) -> World {
     let mut homes: Vec<(ActorId, LocationId)> = Vec::new();
     for i in 0..FACTIONS {
         let owner = w.create_actor(&format!("Faction {i}"), ActorKind::Faction, 100_000);
-        let home = w.create_location(&format!("Home {i}"), LocationKind::City, (10 * (i as i64 + 1), 0));
+        let home = w.create_location(
+            &format!("Home {i}"),
+            LocationKind::City,
+            (10 * (i as i64 + 1), 0),
+        );
         w.set_territory_controller(home, Some(owner)).unwrap();
         w.create_route(home, hub, 2).unwrap();
         w.create_route(hub, home, 2).unwrap();
         for chain in &chains {
-            w.add_location_yield(home, chain.commodities[0], 20, MineReserves::Infinite).unwrap();
+            w.add_location_yield(home, chain.commodities[0], 20, MineReserves::Infinite)
+                .unwrap();
         }
         for _ in 0..3 {
             operational_factory(&mut w, owner, home);
         }
         let tooling = w
-            .seed_asset(owner, line, home, QualityGrade::Standard, AssetOrigin::SeededHistorical { note: "line".into() }, None)
+            .seed_asset(
+                owner,
+                line,
+                home,
+                QualityGrade::Standard,
+                AssetOrigin::SeededHistorical {
+                    note: "line".into(),
+                },
+                None,
+            )
             .unwrap();
         let assembly = operational_factory(&mut w, owner, home);
         w.install_tooling(assembly, tooling, 0, 0).unwrap();
 
-        let squad = w.define_toe_template(&format!("Squad {i}"), "soak", vec![ToeSlot { role: "line".into(), design: mech, count: 2 }]);
+        let squad = w.define_toe_template(
+            &format!("Squad {i}"),
+            "soak",
+            vec![ToeSlot {
+                role: "line".into(),
+                design: mech,
+                count: 2,
+            }],
+        );
         for _ in 0..2 {
             for _ in 0..2 {
-                w.seed_asset(owner, mech, home, QualityGrade::Standard, AssetOrigin::SeededHistorical { note: "garrison".into() }, None)
-                    .unwrap();
+                w.seed_asset(
+                    owner,
+                    mech,
+                    home,
+                    QualityGrade::Standard,
+                    AssetOrigin::SeededHistorical {
+                        note: "garrison".into(),
+                    },
+                    None,
+                )
+                .unwrap();
             }
-            w.try_assemble_formation(owner, squad, "Squad", home).unwrap();
+            w.try_assemble_formation(owner, squad, "Squad", home)
+                .unwrap();
         }
         w.set_faction_goal(owner, squad, home).unwrap();
         homes.push((owner, home));
     }
-    assert!(w.check_invariants().is_empty(), "the soak scenario must start consistent");
+    assert!(
+        w.check_invariants().is_empty(),
+        "the soak scenario must start consistent"
+    );
     w
 }
 
-fn operational_factory(w: &mut World, owner: ActorId, site: LocationId) -> adona_sim_legacy::ids::FactoryId {
+fn operational_factory(
+    w: &mut World,
+    owner: ActorId,
+    site: LocationId,
+) -> adona_sim_legacy::ids::FactoryId {
     let factory = w.create_factory(owner, site, 1).unwrap();
     for category in ComponentCategory::FACTORY_SLOTS {
         let def = w.define_component_def("Plant Sub-System", 1, category);
         let part = w
-            .seed_component(owner, def, site, QualityGrade::Standard, AssetOrigin::SeededHistorical { note: "plant".into() })
+            .seed_component(
+                owner,
+                def,
+                site,
+                QualityGrade::Standard,
+                AssetOrigin::SeededHistorical {
+                    note: "plant".into(),
+                },
+            )
             .unwrap();
         w.fit_factory_component(factory, part).unwrap();
     }
@@ -114,7 +180,9 @@ fn operational_factory(w: &mut World, owner: ActorId, site: LocationId) -> adona
 }
 
 fn active_lots(w: &World) -> usize {
-    w.lots_iter().filter(|l| l.state == LotState::Active).count()
+    w.lots_iter()
+        .filter(|l| l.state == LotState::Active)
+        .count()
 }
 
 #[test]
@@ -131,11 +199,18 @@ fn a_war_economy_stays_consistent_and_bounded_over_years() {
             continue;
         }
         let violations = w.check_invariants();
-        assert!(violations.is_empty(), "day {day}: {} invariant violations, first: {:?}", violations.len(), violations.first());
+        assert!(
+            violations.is_empty(),
+            "day {day}: {} invariant violations, first: {:?}",
+            violations.len(),
+            violations.first()
+        );
         for e in &w.events()[seen_events..] {
             match &e.kind {
                 adona_sim_legacy::events::EventKind::BattleResolved { .. } => battles += 1,
-                adona_sim_legacy::events::EventKind::ProductionCompleted { output_assets, .. } => manufactured += output_assets.len(),
+                adona_sim_legacy::events::EventKind::ProductionCompleted {
+                    output_assets, ..
+                } => manufactured += output_assets.len(),
                 _ => {}
             }
         }
@@ -147,8 +222,14 @@ fn a_war_economy_stays_consistent_and_bounded_over_years() {
 
     // The world must actually have been doing something for the bound below
     // to mean anything: a dead economy trivially has no growth.
-    assert!(manufactured > 50, "only {manufactured} mechs were manufactured in {SOAK_DAYS} days");
-    assert!(battles > 50, "only {battles} battles were fought in {SOAK_DAYS} days");
+    assert!(
+        manufactured > 50,
+        "only {manufactured} mechs were manufactured in {SOAK_DAYS} days"
+    );
+    assert!(
+        battles > 50,
+        "only {battles} battles were fought in {SOAK_DAYS} days"
+    );
 
     // Live stock is what tick phases walk. Each yield line keeps one open
     // pile, so the number of active lots tracks unprocessed intermediate
@@ -170,8 +251,16 @@ fn a_long_run_is_reproducible_from_its_seed() {
         }
         w.state_digest()
     };
-    assert_eq!(run(7), run(7), "same seed and same inputs must give the same world after a long run");
-    assert_ne!(run(7), run(8), "a different seed must be able to give a different world");
+    assert_eq!(
+        run(7),
+        run(7),
+        "same seed and same inputs must give the same world after a long run"
+    );
+    assert_ne!(
+        run(7),
+        run(8),
+        "a different seed must be able to give a different world"
+    );
 }
 
 /// The specific regression behind this file: a yield line tops up the pile
@@ -185,24 +274,49 @@ fn daily_yields_top_up_one_open_pile_and_never_touch_goods_that_moved_on() {
     let mine = w.create_location("Mine", LocationKind::Mine, (0, 0));
     let ore = w.define_commodity("Ore", UnitOfMeasure::Kilograms, 1, 1);
     w.set_territory_controller(mine, Some(owner)).unwrap();
-    w.add_location_yield(mine, ore, 20, MineReserves::Infinite).unwrap();
+    w.add_location_yield(mine, ore, 20, MineReserves::Infinite)
+        .unwrap();
 
     for _ in 0..10 {
         w.tick();
     }
     let piles: Vec<_> = w.lots_iter().filter(|l| l.commodity == ore).collect();
-    assert_eq!(piles.len(), 1, "ten days of one yield line must be one pile, not ten lot records");
+    assert_eq!(
+        piles.len(),
+        1,
+        "ten days of one yield line must be one pile, not ten lot records"
+    );
     assert_eq!(piles[0].quantity, 200);
     let first_pile = piles[0].id;
-    let yields_logged = w.events().iter().filter(|e| matches!(e.kind, adona_sim_legacy::events::EventKind::MineYield { .. })).count();
-    assert_eq!(yields_logged, 10, "every day's addition must still be its own provenance event");
+    let yields_logged = w
+        .events()
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.kind,
+                adona_sim_legacy::events::EventKind::MineYield { .. }
+            )
+        })
+        .count();
+    assert_eq!(
+        yields_logged, 10,
+        "every day's addition must still be its own provenance event"
+    );
 
     // Sold on: the pile now belongs to someone else, so the mine starts a
     // new one for its controller rather than adding to the buyer's goods.
     w.transfer_lot(first_pile, rival).unwrap();
     w.tick();
-    assert_eq!(w.lot(first_pile).unwrap().quantity, 200, "a lot that changed owner must never be topped up");
-    let owner_total: u64 = w.lots_iter().filter(|l| l.commodity == ore && l.owner == owner).map(|l| l.quantity).sum();
+    assert_eq!(
+        w.lot(first_pile).unwrap().quantity,
+        200,
+        "a lot that changed owner must never be topped up"
+    );
+    let owner_total: u64 = w
+        .lots_iter()
+        .filter(|l| l.commodity == ore && l.owner == owner)
+        .map(|l| l.quantity)
+        .sum();
     assert_eq!(owner_total, 20);
     assert!(w.check_invariants().is_empty());
 }

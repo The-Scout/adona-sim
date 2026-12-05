@@ -137,7 +137,12 @@ impl World {
         self.clock.advance_day();
         let day = self.clock.day;
         self.push_event(EventKind::DayAdvanced { day });
-        for quarter in [crate::time::DayQuarter::Q1, crate::time::DayQuarter::Q2, crate::time::DayQuarter::Q3, crate::time::DayQuarter::Q4] {
+        for quarter in [
+            crate::time::DayQuarter::Q1,
+            crate::time::DayQuarter::Q2,
+            crate::time::DayQuarter::Q3,
+            crate::time::DayQuarter::Q4,
+        ] {
             self.clock.quarter = quarter;
             self.tick_quarter_convoy_contacts();
         }
@@ -404,7 +409,9 @@ impl World {
                     None => v.push(format!("{id} fitted to nonexistent {asset}")),
                     Some(a) => {
                         if !a.fitted.values().any(|fc| fc == id) {
-                            v.push(format!("{id} claims to be fitted to {asset} which disagrees"));
+                            v.push(format!(
+                                "{id} claims to be fitted to {asset} which disagrees"
+                            ));
                         }
                     }
                 },
@@ -412,7 +419,9 @@ impl World {
                     None => v.push(format!("{id} fitted to nonexistent {factory}")),
                     Some(f) => {
                         if !f.components.values().any(|fc| fc == id) {
-                            v.push(format!("{id} claims to be fitted to {factory} which disagrees"));
+                            v.push(format!(
+                                "{id} claims to be fitted to {factory} which disagrees"
+                            ));
                         }
                     }
                 },
@@ -435,7 +444,9 @@ impl World {
         for (id, f) in &self.factories {
             for (category, comp_id) in &f.components {
                 match self.components.get(comp_id) {
-                    None => v.push(format!("{id} slot {category:?} holds nonexistent {comp_id}")),
+                    None => v.push(format!(
+                        "{id} slot {category:?} holds nonexistent {comp_id}"
+                    )),
                     Some(c) => {
                         if c.placement != ComponentPlacement::FittedFactory(*id) {
                             v.push(format!(
@@ -515,7 +526,9 @@ impl World {
                     None => v.push(format!("{id} references nonexistent {aid}")),
                     Some(a) => {
                         if a.location != LocationRef::Convoy(*id) {
-                            v.push(format!("{aid} is on {id}'s manifest but not located aboard"));
+                            v.push(format!(
+                                "{aid} is on {id}'s manifest but not located aboard"
+                            ));
                         }
                     }
                 }
@@ -534,7 +547,9 @@ impl World {
                             _ => false,
                         };
                         if !aboard {
-                            v.push(format!("{lid} is on {id}'s manifest but not located aboard"));
+                            v.push(format!(
+                                "{lid} is on {id}'s manifest but not located aboard"
+                            ));
                         }
                         if lot.state != LotState::Active {
                             v.push(format!("{lid} aboard {id} is not active"));
@@ -574,7 +589,12 @@ impl World {
                     }
                 }
             }
-            if let JobState::Completed { output_lots, output_assets, output_components } = &j.state {
+            if let JobState::Completed {
+                output_lots,
+                output_assets,
+                output_components,
+            } = &j.state
+            {
                 for ol in output_lots {
                     if !self.lots.contains_key(ol) {
                         v.push(format!("{id} output lot {ol} does not exist"));

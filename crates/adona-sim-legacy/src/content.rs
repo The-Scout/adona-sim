@@ -17,7 +17,7 @@
 use crate::actors::Credits;
 use crate::assets::ComponentCategory;
 use crate::goods::UnitOfMeasure;
-use crate::ids::{ComponentDefId, CommodityId, RecipeId};
+use crate::ids::{CommodityId, ComponentDefId, RecipeId};
 use crate::production::{ComponentRequirement, RecipeOutputs};
 use crate::world::World;
 
@@ -95,10 +95,16 @@ impl World {
         let convert_recipes: Vec<RecipeId> = (0..tiers)
             .map(|i| {
                 self.define_recipe(
-                    &format!("Convert {} {} to Component", spec.tier_names[i], spec.material_name),
+                    &format!(
+                        "Convert {} {} to Component",
+                        spec.tier_names[i], spec.material_name
+                    ),
                     vec![(commodities[i], spec.convert_input_qty)],
                     vec![],
-                    RecipeOutputs::Components { def: component_defs[i], count: 1 },
+                    RecipeOutputs::Components {
+                        def: component_defs[i],
+                        count: 1,
+                    },
                     spec.convert_duration_days,
                     None,
                 )
@@ -110,18 +116,29 @@ impl World {
                 self.define_recipe(
                     &format!(
                         "Refine {} {} to {} {}",
-                        spec.tier_names[i], spec.material_name, spec.tier_names[i + 1], spec.material_name
+                        spec.tier_names[i],
+                        spec.material_name,
+                        spec.tier_names[i + 1],
+                        spec.material_name
                     ),
                     vec![(commodities[i], spec.refine_input_qty)],
                     vec![],
-                    RecipeOutputs::Commodity { commodity: commodities[i + 1], quantity: spec.refine_output_qty },
+                    RecipeOutputs::Commodity {
+                        commodity: commodities[i + 1],
+                        quantity: spec.refine_output_qty,
+                    },
                     spec.refine_duration_days,
                     None,
                 )
             })
             .collect();
 
-        TieredChainHandles { commodities, refine_recipes, component_defs, convert_recipes }
+        TieredChainHandles {
+            commodities,
+            refine_recipes,
+            component_defs,
+            convert_recipes,
+        }
     }
 }
 
@@ -130,6 +147,9 @@ impl TieredChainHandles {
     /// components — the shape a final assembly recipe uses so it works
     /// regardless of which tier the input material actually reached.
     pub fn any_tier_requirement(&self, count: u32) -> ComponentRequirement {
-        ComponentRequirement { accepts: self.component_defs.clone(), count }
+        ComponentRequirement {
+            accepts: self.component_defs.clone(),
+            count,
+        }
     }
 }

@@ -150,10 +150,17 @@ impl World {
         if !self.actors.contains_key(&via) {
             return Err(SimError::UnknownActor(via));
         }
-        let src = self.intel.get(&source).ok_or(SimError::UnknownIntel(source))?.clone();
+        let src = self
+            .intel
+            .get(&source)
+            .ok_or(SimError::UnknownIntel(source))?
+            .clone();
         let decay = confidence_decay_pct.min(100) as u32;
         let new_confidence = (src.confidence_pct as u32 * (100 - decay) / 100) as u8;
-        let new_corruption = src.corruption_pct.saturating_add((decay / 2) as u8).min(100);
+        let new_corruption = src
+            .corruption_pct
+            .saturating_add((decay / 2) as u8)
+            .min(100);
         let mut chain = src.chain.clone();
         chain.push(via);
         let id = IntelId(self.alloc());
@@ -174,7 +181,11 @@ impl World {
                 fabricated: src.fabricated,
             },
         );
-        self.push_event(EventKind::IntelRelayed { source, relayed: id, via });
+        self.push_event(EventKind::IntelRelayed {
+            source,
+            relayed: id,
+            via,
+        });
         Ok(id)
     }
 
@@ -193,8 +204,14 @@ impl World {
         false_detail: &str,
         claimed_confidence_pct: u8,
     ) -> Result<IntelId, SimError> {
-        let id =
-            self.record_observation(planter, subject, observed_at, false_detail, claimed_confidence_pct, 100)?;
+        let id = self.record_observation(
+            planter,
+            subject,
+            observed_at,
+            false_detail,
+            claimed_confidence_pct,
+            100,
+        )?;
         self.intel.get_mut(&id).unwrap().fabricated = true;
         self.push_event(EventKind::MisinformationPlanted { intel: id, planter });
         Ok(id)
@@ -206,7 +223,10 @@ impl World {
     /// computed against the live world; the observation itself is never
     /// touched.
     pub fn intel_is_stale(&self, intel: IntelId) -> Result<Option<bool>, SimError> {
-        let obs = self.intel.get(&intel).ok_or(SimError::UnknownIntel(intel))?;
+        let obs = self
+            .intel
+            .get(&intel)
+            .ok_or(SimError::UnknownIntel(intel))?;
         match obs.subject {
             IntelSubject::Convoy(c) => {
                 let convoy = self.convoys.get(&c).ok_or(SimError::UnknownConvoy(c))?;
@@ -214,10 +234,15 @@ impl World {
             }
             IntelSubject::Asset(a) => {
                 let asset = self.assets.get(&a).ok_or(SimError::UnknownAsset(a))?;
-                Ok(Some(self.resolve_site(asset.location) != Some(obs.observed_at)))
+                Ok(Some(
+                    self.resolve_site(asset.location) != Some(obs.observed_at),
+                ))
             }
             IntelSubject::Formation(f) => {
-                let formation = self.formations.get(&f).ok_or(SimError::UnknownFormation(f))?;
+                let formation = self
+                    .formations
+                    .get(&f)
+                    .ok_or(SimError::UnknownFormation(f))?;
                 Ok(Some(formation.current_site() != Some(obs.observed_at)))
             }
             IntelSubject::StockpileSite(site) => {

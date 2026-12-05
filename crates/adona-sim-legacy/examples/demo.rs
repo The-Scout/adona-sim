@@ -38,22 +38,44 @@ fn main() -> Result<(), SimError> {
         meridian,
         10_000,
         Some(authority),
-        vec![CivilianNeed { commodity: food, quantity_per_day: 500 }],
+        vec![CivilianNeed {
+            commodity: food,
+            quantity_per_day: 500,
+        }],
     )?;
     let market = w.create_market("Meridian Exchange", meridian, None)?;
 
-    let truck_design =
-        w.define_design("Hauler-6 Truck", AssetKind::Vehicle, vec![], Some(20_000), None)?;
-    let mech_slots: Vec<_> = ["Leg Actuator", "Weapon Barrel", "Ammo Feed", "Reactor Feed", "Cooling Assembly"]
-        .into_iter()
-        .map(|name| {
-            let def = w.define_component_def(name, 2, ComponentCategory::MechOrEquipment);
-            adona_sim_legacy::assets::ComponentSlot { name: name.to_string(), accepts: vec![def] }
-        })
-        .collect();
+    let truck_design = w.define_design(
+        "Hauler-6 Truck",
+        AssetKind::Vehicle,
+        vec![],
+        Some(20_000),
+        None,
+    )?;
+    let mech_slots: Vec<_> = [
+        "Leg Actuator",
+        "Weapon Barrel",
+        "Ammo Feed",
+        "Reactor Feed",
+        "Cooling Assembly",
+    ]
+    .into_iter()
+    .map(|name| {
+        let def = w.define_component_def(name, 2, ComponentCategory::MechOrEquipment);
+        adona_sim_legacy::assets::ComponentSlot {
+            name: name.to_string(),
+            accepts: vec![def],
+        }
+    })
+    .collect();
     let talon_design = w.define_design("TLN-3 Talon", AssetKind::Mech, mech_slots, None, None)?;
-    let tooling_design =
-        w.define_design("Armor Plate Line", AssetKind::FactoryTooling, vec![], None, None)?;
+    let tooling_design = w.define_design(
+        "Armor Plate Line",
+        AssetKind::FactoryTooling,
+        vec![],
+        None,
+        None,
+    )?;
 
     // Karth's industry: mine ore, haul it, roll armor plate.
     let ore = w.produce_from_mine(mine, karth, iron_ore, 10_000, QualityGrade::Standard)?;
@@ -62,7 +84,9 @@ fn main() -> Result<(), SimError> {
         truck_design,
         mine,
         QualityGrade::Standard,
-        AssetOrigin::SeededHistorical { note: "pre-war logistics fleet".into() },
+        AssetOrigin::SeededHistorical {
+            note: "pre-war logistics fleet".into(),
+        },
         Some("Old Reliable"),
     )?;
     let route = w.create_route(mine, forge, 2)?;
@@ -76,7 +100,9 @@ fn main() -> Result<(), SimError> {
         tooling_design,
         forge,
         QualityGrade::Standard,
-        AssetOrigin::SeededHistorical { note: "pre-war plant equipment".into() },
+        AssetOrigin::SeededHistorical {
+            note: "pre-war plant equipment".into(),
+        },
         None,
     )?;
     w.install_tooling(factory, tooling, 5_000, 0)?;
@@ -87,7 +113,9 @@ fn main() -> Result<(), SimError> {
             def,
             forge,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: "pre-war plant equipment".into() },
+            AssetOrigin::SeededHistorical {
+                note: "pre-war plant equipment".into(),
+            },
         )?;
         w.fit_factory_component(factory, comp)?;
     }
@@ -95,7 +123,10 @@ fn main() -> Result<(), SimError> {
         "Roll Armor Plate",
         vec![(iron_ore, 8_000)],
         vec![],
-        RecipeOutputs::Commodity { commodity: armor_plate, quantity: 4_000 },
+        RecipeOutputs::Commodity {
+            commodity: armor_plate,
+            quantity: 4_000,
+        },
         3,
         Some(tooling_design),
     );
@@ -108,7 +139,9 @@ fn main() -> Result<(), SimError> {
         QualityGrade::Standard,
         LegalStatus::Legitimate,
         meridian,
-        LotOrigin::SeededHistorical { note: "grain reserve".into() },
+        LotOrigin::SeededHistorical {
+            note: "grain reserve".into(),
+        },
     )?;
     w.list_lot_for_sale(karth, market, grain, 3)?;
 
@@ -119,14 +152,20 @@ fn main() -> Result<(), SimError> {
             talon_design,
             meridian,
             QualityGrade::Standard,
-            AssetOrigin::SeededHistorical { note: format!("pre-war mech {i}") },
+            AssetOrigin::SeededHistorical {
+                note: format!("pre-war mech {i}"),
+            },
             None,
         )?;
     }
     let lance = w.define_toe_template(
         "Talon Lance",
         "line-defense",
-        vec![ToeSlot { role: "Line Mech".into(), design: talon_design, count: 3 }],
+        vec![ToeSlot {
+            role: "Line Mech".into(),
+            design: talon_design,
+            count: 3,
+        }],
     );
 
     // --- Run ------------------------------------------------------------
@@ -179,10 +218,22 @@ fn main() -> Result<(), SimError> {
                 EventKind::ProductionStarted { job, .. } => {
                     println!("  production {job} started (consuming real ore)");
                 }
-                EventKind::ProductionCompleted { job, output_lots, .. } => {
-                    println!("  production {job} completed: {} output lot(s)", output_lots.len());
+                EventKind::ProductionCompleted {
+                    job, output_lots, ..
+                } => {
+                    println!(
+                        "  production {job} completed: {} output lot(s)",
+                        output_lots.len()
+                    );
                 }
-                EventKind::TradeExecuted { seller, buyer, quantity, price_per_unit, total, .. } => {
+                EventKind::TradeExecuted {
+                    seller,
+                    buyer,
+                    quantity,
+                    price_per_unit,
+                    total,
+                    ..
+                } => {
                     println!(
                         "  trade: {} -> {} | {} units @ {} = {} cr",
                         actor_name(&w, *seller),
@@ -192,7 +243,12 @@ fn main() -> Result<(), SimError> {
                         total
                     );
                 }
-                EventKind::BuyOrderPlaced { buyer, quantity, limit_price_per_unit, .. } => {
+                EventKind::BuyOrderPlaced {
+                    buyer,
+                    quantity,
+                    limit_price_per_unit,
+                    ..
+                } => {
                     println!(
                         "  buy order: {} wants {} units (limit {})",
                         actor_name(&w, *buyer),
@@ -234,7 +290,11 @@ fn main() -> Result<(), SimError> {
     let violations = w.check_invariants();
     println!(
         "  invariants: {}",
-        if violations.is_empty() { "all hold".to_string() } else { format!("{violations:?}") }
+        if violations.is_empty() {
+            "all hold".to_string()
+        } else {
+            format!("{violations:?}")
+        }
     );
     println!("  state digest: {:#018x}", w.state_digest());
     println!("  events recorded: {}", w.events().len());
@@ -242,9 +302,13 @@ fn main() -> Result<(), SimError> {
 }
 
 fn name_of(w: &World, id: adona_sim_legacy::ids::LocationId) -> String {
-    w.location(id).map(|l| l.name.clone()).unwrap_or_else(|| id.to_string())
+    w.location(id)
+        .map(|l| l.name.clone())
+        .unwrap_or_else(|| id.to_string())
 }
 
 fn actor_name(w: &World, id: adona_sim_legacy::ids::ActorId) -> String {
-    w.actor(id).map(|a| a.name.clone()).unwrap_or_else(|| id.to_string())
+    w.actor(id)
+        .map(|a| a.name.clone())
+        .unwrap_or_else(|| id.to_string())
 }

@@ -70,10 +70,14 @@ pub struct SalvageTerms {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum ContractState {
     Open,
-    Accepted { by: ActorId },
+    Accepted {
+        by: ActorId,
+    },
     /// `by` is retained so salvage can settle against the right contractor
     /// after completion.
-    Completed { by: ActorId },
+    Completed {
+        by: ActorId,
+    },
     Failed,
     Cancelled,
 }
@@ -105,7 +109,10 @@ impl World {
             return Err(SimError::InvalidQuantity);
         }
         match &objective {
-            ContractObjective::AttackTarget { target, report_back_to } => {
+            ContractObjective::AttackTarget {
+                target,
+                report_back_to,
+            } => {
                 self.validate_target(*target)?;
                 if !self.locations.contains_key(report_back_to) {
                     return Err(SimError::UnknownLocation(*report_back_to));
@@ -153,7 +160,11 @@ impl World {
         Ok(id)
     }
 
-    pub fn accept_contract(&mut self, contract: ContractId, contractor: ActorId) -> Result<(), SimError> {
+    pub fn accept_contract(
+        &mut self,
+        contract: ContractId,
+        contractor: ActorId,
+    ) -> Result<(), SimError> {
         if !self.actors.contains_key(&contractor) {
             return Err(SimError::UnknownActor(contractor));
         }
@@ -165,7 +176,9 @@ impl World {
             return Err(SimError::InvalidState("contract is not open".into()));
         }
         if c.employer == contractor {
-            return Err(SimError::InvalidState("employer cannot accept own contract".into()));
+            return Err(SimError::InvalidState(
+                "employer cannot accept own contract".into(),
+            ));
         }
         c.state = ContractState::Accepted { by: contractor };
         self.push_event(EventKind::ContractAccepted {
@@ -197,10 +210,7 @@ impl World {
             (by, payout)
         };
         self.credit(contractor, payout)?;
-        self.push_event(EventKind::ContractCompleted {
-            contract,
-            payout,
-        });
+        self.push_event(EventKind::ContractCompleted { contract, payout });
         Ok(())
     }
 
@@ -221,7 +231,10 @@ impl World {
                 Ok(())
             }
             ContractObjective::EscortConvoy { convoy } => {
-                let cv = self.convoys.get(convoy).ok_or(SimError::UnknownConvoy(*convoy))?;
+                let cv = self
+                    .convoys
+                    .get(convoy)
+                    .ok_or(SimError::UnknownConvoy(*convoy))?;
                 match cv.state {
                     crate::convoys::ConvoyState::Arrived { .. }
                     | crate::convoys::ConvoyState::Disbanded => Ok(()),
@@ -241,11 +254,16 @@ impl World {
                     }
                 }
                 ContractTarget::Formation(f) => {
-                    let formation = self.formations.get(f).ok_or(SimError::UnknownFormation(*f))?;
-                    let still_fighting = formation
-                        .assets
-                        .iter()
-                        .any(|a| self.assets.get(a).map(|x| x.condition_pct > 0).unwrap_or(false));
+                    let formation = self
+                        .formations
+                        .get(f)
+                        .ok_or(SimError::UnknownFormation(*f))?;
+                    let still_fighting = formation.assets.iter().any(|a| {
+                        self.assets
+                            .get(a)
+                            .map(|x| x.condition_pct > 0)
+                            .unwrap_or(false)
+                    });
                     if still_fighting {
                         Err(SimError::ContractNotFulfilled(contract))
                     } else {
@@ -281,7 +299,9 @@ impl World {
             .ok_or(SimError::UnknownContract(contract))?
             .clone();
         let ContractState::Completed { by: contractor } = c.state else {
-            return Err(SimError::InvalidState("salvage settles only after completion".into()));
+            return Err(SimError::InvalidState(
+                "salvage settles only after completion".into(),
+            ));
         };
 
         let is_approved = |item: AssetOrLot| -> bool {
@@ -304,7 +324,11 @@ impl World {
         }
         if let Some(cap) = c.salvage.tonnage_cap {
             if total_units > cap {
-                return Err(SimError::SalvageCapExceeded { contract, requested: total_units, cap });
+                return Err(SimError::SalvageCapExceeded {
+                    contract,
+                    requested: total_units,
+                    cap,
+                });
             }
         }
 
@@ -334,9 +358,17 @@ impl World {
             };
             let from = owner;
             self.lots.get_mut(&piece).unwrap().owner = contractor;
-            self.push_event(EventKind::LotOwnerChanged { lot: piece, from, to: contractor });
+            self.push_event(EventKind::LotOwnerChanged {
+                lot: piece,
+                from,
+                to: contractor,
+            });
             if legal_status != crate::goods::LegalStatus::Legitimate {
-                self.push_event(EventKind::IllegalSalvageFlagged { contract, lot: piece, legal_status });
+                self.push_event(EventKind::IllegalSalvageFlagged {
+                    contract,
+                    lot: piece,
+                    legal_status,
+                });
             }
             moved_lots.push(piece);
         }
@@ -358,7 +390,9 @@ impl World {
                 .get_mut(&contract)
                 .ok_or(SimError::UnknownContract(contract))?;
             if c.state != ContractState::Open {
-                return Err(SimError::InvalidState("only open contracts can be cancelled".into()));
+                return Err(SimError::InvalidState(
+                    "only open contracts can be cancelled".into(),
+                ));
             }
             let refund = c.escrowed_payment;
             c.escrowed_payment = 0;

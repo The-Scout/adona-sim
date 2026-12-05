@@ -297,7 +297,12 @@ impl World {
     /// so a single flooded or scarce trade cannot whipsaw the index —
     /// anti-oscillation from the docket's open markets question, resolved as
     /// "smooth toward real trades, never jump to them."
-    fn update_price_index(&mut self, market: MarketId, commodity: CommodityId, trade_price: Credits) {
+    fn update_price_index(
+        &mut self,
+        market: MarketId,
+        commodity: CommodityId,
+        trade_price: Credits,
+    ) {
         let per_commodity = self.price_index.entry(market).or_default();
         let updated = match per_commodity.get(&commodity) {
             Some(prev) => (prev.saturating_mul(3) + trade_price) / 4,
@@ -443,14 +448,20 @@ impl World {
         let mut listings_by_commodity: BTreeMap<CommodityId, Vec<SellListingId>> = BTreeMap::new();
         for (lid, listing) in &self.sell_listings {
             if let Some(lot) = self.lots.get(&listing.lot) {
-                listings_by_commodity.entry(lot.commodity).or_default().push(*lid);
+                listings_by_commodity
+                    .entry(lot.commodity)
+                    .or_default()
+                    .push(*lid);
             }
         }
 
         let order_ids: Vec<BuyOrderId> = self.buy_orders.keys().copied().collect();
         for order_id in order_ids {
             while let Some(order) = self.buy_orders.get(&order_id).cloned() {
-                let candidates = listings_by_commodity.get(&order.commodity).cloned().unwrap_or_default();
+                let candidates = listings_by_commodity
+                    .get(&order.commodity)
+                    .cloned()
+                    .unwrap_or_default();
                 let mut best: Option<(Credits, SellListingId)> = None;
                 for lid in candidates {
                     let Some(listing) = self.sell_listings.get(&lid) else {
@@ -496,7 +507,9 @@ impl World {
         let cities: Vec<LocationId> = self
             .locations
             .iter()
-            .filter(|(_, l)| l.population > 0 && l.authority.is_some() && !l.civilian_needs.is_empty())
+            .filter(|(_, l)| {
+                l.population > 0 && l.authority.is_some() && !l.civilian_needs.is_empty()
+            })
             .map(|(id, _)| *id)
             .collect();
 
@@ -522,7 +535,8 @@ impl World {
                 continue;
             };
             for need in needs {
-                let already_open = open_market_orders.contains(&(authority, need.commodity, market_id));
+                let already_open =
+                    open_market_orders.contains(&(authority, need.commodity, market_id));
                 if already_open {
                     continue;
                 }
@@ -533,7 +547,9 @@ impl World {
                 // demand can clear against real scarcity; fall back to the
                 // bootstrap base price until any trade has ever happened
                 // here (docket TODO(markets): real price discovery).
-                let reference = self.price_index(market_id, need.commodity).unwrap_or(def.base_price);
+                let reference = self
+                    .price_index(market_id, need.commodity)
+                    .unwrap_or(def.base_price);
                 let limit = reference.saturating_mul(110) / 100;
                 // Errors (usually InsufficientFunds) are real constraints,
                 // not bugs: a broke authority simply fails to buy food.

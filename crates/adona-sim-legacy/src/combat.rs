@@ -50,10 +50,17 @@ impl World {
     /// its actual quality grade and current condition. Destroyed
     /// (`condition_pct == 0`) assets contribute nothing.
     pub fn asset_combat_power(&self, asset: AssetId) -> Result<u64, SimError> {
-        let a = self.assets.get(&asset).ok_or(SimError::UnknownAsset(asset))?;
-        let design = self.designs.get(&a.design).ok_or(SimError::UnknownDesign(a.design))?;
+        let a = self
+            .assets
+            .get(&asset)
+            .ok_or(SimError::UnknownAsset(asset))?;
+        let design = self
+            .designs
+            .get(&a.design)
+            .ok_or(SimError::UnknownDesign(a.design))?;
         let base = self.balance.combat.power_by_kind(design.kind);
-        let power = base.saturating_mul(self.balance.combat.quality_multiplier_pct(a.quality)) / 100;
+        let power =
+            base.saturating_mul(self.balance.combat.quality_multiplier_pct(a.quality)) / 100;
         Ok(power.saturating_mul(a.condition_pct as u64) / 100)
     }
 
@@ -76,7 +83,9 @@ impl World {
             return Err(SimError::UnknownLocation(site));
         }
         if attacker_assets.is_empty() || defender_assets.is_empty() {
-            return Err(SimError::InvalidState("a battle needs real forces on both sides".into()));
+            return Err(SimError::InvalidState(
+                "a battle needs real forces on both sides".into(),
+            ));
         }
         for &a in attacker_assets.iter().chain(defender_assets) {
             let asset = self.assets.get(&a).ok_or(SimError::UnknownAsset(a))?;
@@ -109,15 +118,19 @@ impl World {
         // standing controller — contested/unclaimed ground grants no dug-in
         // bonus just because nobody has fought over it recently.
         let entrenchment_pct = if self.locations[&site].controller == Some(defender) {
-            let days_held = self.clock.day.saturating_sub(self.locations[&site].controlled_since);
+            let days_held = self
+                .clock
+                .day
+                .saturating_sub(self.locations[&site].controlled_since);
             days_held
                 .saturating_mul(self.balance.combat.entrenchment_bonus_pct_per_day)
                 .min(self.balance.combat.entrenchment_bonus_pct_max)
         } else {
             0
         };
-        let defended_power =
-            defender_power.saturating_mul(self.balance.combat.defender_bonus_pct + entrenchment_pct) / 100;
+        let defended_power = defender_power
+            .saturating_mul(self.balance.combat.defender_bonus_pct + entrenchment_pct)
+            / 100;
 
         let total = (attacker_power as u128 + defended_power as u128).max(1);
         let attacker_win_pct = ((attacker_power as u128 * 100) / total).min(100) as u8;
@@ -140,8 +153,9 @@ impl World {
         // A side that loses a battle loses at least one real unit — a flat
         // attrition rate rounding down to zero against a lone defender
         // would make losing free, which is not the point of fighting.
-        let loser_losses_n = ((loser_sorted.len() as u64 * self.balance.combat.loser_attrition_pct / 100).max(1)
-            as usize)
+        let loser_losses_n = ((loser_sorted.len() as u64 * self.balance.combat.loser_attrition_pct
+            / 100)
+            .max(1) as usize)
             .min(loser_sorted.len());
         let winner_losses_n =
             (winner_sorted.len() as u64 * self.balance.combat.winner_attrition_pct / 100) as usize;
@@ -149,7 +163,9 @@ impl World {
         let mut captured = Vec::new();
         let mut loser_losses = Vec::new();
         for (i, &asset) in loser_sorted.iter().take(loser_losses_n).enumerate() {
-            if (i as u64 * 100 / loser_losses_n.max(1) as u64) < self.balance.combat.capture_fraction_pct {
+            if (i as u64 * 100 / loser_losses_n.max(1) as u64)
+                < self.balance.combat.capture_fraction_pct
+            {
                 self.transfer_asset(asset, winner)?;
                 captured.push(asset);
             } else {
@@ -159,7 +175,11 @@ impl World {
             self.move_asset_raw(asset, crate::locations::LocationRef::Site(site))?;
             loser_losses.push(asset);
         }
-        let winner_losses: Vec<AssetId> = winner_sorted.iter().take(winner_losses_n).copied().collect();
+        let winner_losses: Vec<AssetId> = winner_sorted
+            .iter()
+            .take(winner_losses_n)
+            .copied()
+            .collect();
         for &asset in &winner_losses {
             self.assets.get_mut(&asset).unwrap().condition_pct = 0;
             self.remove_asset_from_formations(asset);

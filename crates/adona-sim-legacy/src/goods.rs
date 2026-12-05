@@ -59,14 +59,25 @@ pub enum LegalStatus {
 /// origin changes — a purchased lot still originates at its mine or factory.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum LotOrigin {
-    Mined { mine: LocationId },
-    Produced { factory: FactoryId, job: ProductionJobId },
+    Mined {
+        mine: LocationId,
+    },
+    Produced {
+        factory: FactoryId,
+        job: ProductionJobId,
+    },
     /// Pre-sim historical stock placed by world seeding.
-    SeededHistorical { note: String },
+    SeededHistorical {
+        note: String,
+    },
     /// Populated by an external simulator or import.
-    Imported { source: String },
+    Imported {
+        source: String,
+    },
     /// Explicit admin placement (auditable).
-    AdminPlaced { operator: ActorId },
+    AdminPlaced {
+        operator: ActorId,
+    },
 }
 
 /// How this lot record relates to its ancestors. Root lots carry an origin;
@@ -272,10 +283,9 @@ impl World {
         if let Some(MineReserves::Finite { remaining }) =
             self.locations.get(&mine).and_then(|l| l.mine_reserves)
         {
-            self.locations.get_mut(&mine).unwrap().mine_reserves =
-                Some(MineReserves::Finite {
-                    remaining: remaining.saturating_sub(quantity),
-                });
+            self.locations.get_mut(&mine).unwrap().mine_reserves = Some(MineReserves::Finite {
+                remaining: remaining.saturating_sub(quantity),
+            });
         }
         self.push_event(EventKind::MineYield {
             mine,
@@ -290,7 +300,11 @@ impl World {
     /// Reduces the lot in place and marks it `Depleted` if this exhausts it;
     /// the lineage chain is untouched, so provenance still answers "where
     /// did this come from," this event just records how it left play.
-    pub(crate) fn consume_lot_quantity(&mut self, lot: LotId, quantity: u64) -> Result<(), SimError> {
+    pub(crate) fn consume_lot_quantity(
+        &mut self,
+        lot: LotId,
+        quantity: u64,
+    ) -> Result<(), SimError> {
         let (commodity, owner) = {
             let l = self.lots.get_mut(&lot).ok_or(SimError::UnknownLot(lot))?;
             if l.state != LotState::Active {
@@ -305,7 +319,12 @@ impl World {
             }
             (l.commodity, l.owner)
         };
-        self.push_event(EventKind::GoodsConsumed { lot, commodity, owner, quantity });
+        self.push_event(EventKind::GoodsConsumed {
+            lot,
+            commodity,
+            owner,
+            quantity,
+        });
         Ok(())
     }
 
@@ -321,10 +340,21 @@ impl World {
 
     /// Split that also works on listed lots (used by partial market fills;
     /// the child is always Active).
-    pub(crate) fn split_lot_internal(&mut self, lot: LotId, quantity: u64) -> Result<LotId, SimError> {
+    pub(crate) fn split_lot_internal(
+        &mut self,
+        lot: LotId,
+        quantity: u64,
+    ) -> Result<LotId, SimError> {
         let (commodity, quality, legal_status, owner, location, parent_qty) = {
             let l = self.lots.get(&lot).ok_or(SimError::UnknownLot(lot))?;
-            (l.commodity, l.quality, l.legal_status, l.owner, l.location, l.quantity)
+            (
+                l.commodity,
+                l.quality,
+                l.legal_status,
+                l.owner,
+                l.location,
+                l.quantity,
+            )
         };
         if quantity == 0 || quantity >= parent_qty {
             return Err(SimError::InvalidQuantity);
