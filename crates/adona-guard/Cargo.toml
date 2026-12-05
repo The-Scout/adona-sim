@@ -1,0 +1,15 @@
+[package]
+name = "adona-guard"
+description = "Keeps a program that runs a simulation from taking the machine down with it: a watch on memory and a budget of real time."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+# The same version and features the viewer's engine already brings in, so
+# this adds nothing new to build.
+sysinfo = { version = "0.32", default-features = false, features = ["system"] }
+
+[dev-dependencies]
+serde_json = { workspace = true }

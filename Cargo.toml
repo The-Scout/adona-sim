@@ -1,6 +1,11 @@
 [workspace]
 resolver = "2"
-members = ["crates/adona-sim", "crates/adona-sim-legacy", "crates/adona-game"]
+members = [
+    "crates/adona-sim",
+    "crates/adona-sim-legacy",
+    "crates/adona-guard",
+    "crates/adona-game",
+]
 
 [workspace.package]
 edition = "2021"

@@ -1,5 +1,15 @@
 {
   "seed": 3600,
+  "limits": {
+    "days": 36500,
+    "records": 5000000,
+    "rows_shown": 200,
+    "machine": {
+      "process_memory_mb": 4096,
+      "free_memory_mb": 1024,
+      "burst_millis": 200
+    }
+  },
   "tier_names": [
     "Primitive",
     "Scavenger",

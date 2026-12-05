@@ -5,10 +5,13 @@
 //! event log. Time only advances when you press Step — this is a window
 //! onto the headless simulation, not the cockpit/tactical game (that is
 //! separate, later work per the docket's staging).
+//!
+//! Stepping goes through [`run::Run`], which keeps a run within its limits
+//! and the window responsive; see that module for how.
 
+mod run;
 mod seed;
 
-use adona_sim::actors::Actor;
 use adona_sim::contracts::ContractState;
 use adona_sim::convoys::{Convoy, ConvoyState};
 use adona_sim::ids::ActorId;
@@ -21,10 +24,23 @@ use bevy_egui::{egui, EguiContexts, EguiPlugin};
 #[derive(Resource)]
 struct SimWorld(World);
 
+/// The guarded run that all stepping goes through.
+#[derive(Resource)]
+struct Stepping(run::Run);
+
+/// The largest seed file the viewer will read. A seed is text a person
+/// edits and is a few dozen kilobytes; anything near this size is a
+/// mistake, and reading it whole would be the first way to run out of
+/// memory. A fixed rule of the viewer rather than a setting, since the
+/// settings live in the file being measured.
+const MAX_SEED_BYTES: u64 = 16 * 1024 * 1024;
+
 /// World-space pixels per one unit of a `Location`'s abstract map position.
 const MAP_SCALE: f32 = 8.0;
 
 fn main() {
+    let (world, limits) = load_seeded_world();
+    let stepping = run::Run::new(limits, &world);
     App::new()
         .add_plugins(DefaultPlugins.set(WindowPlugin {
             primary_window: Some(Window {
@@ -34,10 +50,21 @@ fn main() {
             ..default()
         }))
         .add_plugins(EguiPlugin)
-        .insert_resource(SimWorld(load_seeded_world()))
+        .insert_resource(SimWorld(world))
+        .insert_resource(Stepping(stepping))
         .add_systems(Startup, setup_camera)
-        .add_systems(Update, (ui_panels, draw_map, hover_tooltip))
+        .add_systems(
+            Update,
+            (ui_panels, step_world, draw_map, hover_tooltip).chain(),
+        )
         .run();
+}
+
+/// Works through a frame's share of whatever days the buttons asked for.
+fn step_world(mut sim: ResMut<SimWorld>, mut stepping: ResMut<Stepping>) {
+    if stepping.0.queued() > 0 {
+        stepping.0.work(&mut sim.0);
+    }
 }
 
 fn setup_camera(mut commands: Commands) {
@@ -46,13 +73,35 @@ fn setup_camera(mut commands: Commands) {
 
 /// Load the game's real faction content from `assets/world_seed.json` — a
 /// moddable data file, not hardcoded Rust — and build a `World` from it.
-fn load_seeded_world() -> World {
+///
+/// A seed too large to be real is refused here, before it is read or
+/// built, with a message saying which limit it broke.
+fn load_seeded_world() -> (World, run::RunLimits) {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/world_seed.json");
+    let size = std::fs::metadata(&path)
+        .unwrap_or_else(|e| panic!("failed to find world seed {path:?}: {e}"))
+        .len();
+    if size > MAX_SEED_BYTES {
+        panic!(
+            "world seed {path:?} is {size} bytes and the most the viewer reads is \
+             {MAX_SEED_BYTES}; this does not look like a seed file"
+        );
+    }
     let data = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("failed to read world seed {path:?}: {e}"));
     let file: seed::WorldSeedFile = serde_json::from_str(&data)
         .unwrap_or_else(|e| panic!("failed to parse world seed {path:?}: {e}"));
-    seed::build_world(&file).unwrap_or_else(|e| panic!("failed to build seeded world: {e}"))
+    let declared = file.declared_records();
+    if declared > file.limits.records {
+        panic!(
+            "world seed {path:?} asks for about {declared} records and its limit is {}; \
+             check its counts, or raise limits.records in the file",
+            file.limits.records
+        );
+    }
+    let world =
+        seed::build_world(&file).unwrap_or_else(|e| panic!("failed to build seeded world: {e}"));
+    (world, file.limits)
 }
 
 /// Stable, deterministic color per actor so the same faction reads as the
@@ -350,27 +399,46 @@ fn hover_tooltip(
     }
 }
 
-fn ui_panels(mut contexts: EguiContexts, mut sim: ResMut<SimWorld>) {
+fn ui_panels(mut contexts: EguiContexts, sim: Res<SimWorld>, mut stepping: ResMut<Stepping>) {
     let ctx = contexts.ctx_mut();
+    let run = &mut stepping.0;
+    let limits = run.limits();
 
     egui::TopBottomPanel::top("top").show(ctx, |ui| {
-        ui.horizontal(|ui| {
+        // Wrapped, so the readouts stay on screen in a narrow window.
+        ui.horizontal_wrapped(|ui| {
             ui.heading(format!("Day {}", sim.0.today()));
+            // The buttons only ask. The days are stepped a burst at a time
+            // by `step_world`, so the window never waits on a long request.
             if ui.button("Step Day").clicked() {
-                sim.0.tick();
+                run.ask(1);
             }
             if ui.button("Step 10 Days").clicked() {
-                for _ in 0..10 {
-                    sim.0.tick();
-                }
+                run.ask(10);
             }
-            let violations = sim.0.check_invariants();
-            ui.label(if violations.is_empty() {
-                "invariants: OK".to_string()
-            } else {
-                format!("invariants: {} VIOLATION(S)", violations.len())
+            if run.queued() > 0 && ui.button("Stop").clicked() {
+                run.cancel();
+            }
+            ui.label(match run.violations() {
+                Some(0) => "invariants: OK".to_string(),
+                Some(broken) => format!("invariants: {broken} VIOLATION(S)"),
+                None => format!("stepping, {} day(s) to go", run.queued()),
             });
+            ui.separator();
+            ui.label(format!("records: {} of {}", run.records(), limits.records));
+            let memory = run.memory();
+            if memory.is_known() {
+                ui.label(format!(
+                    "memory: {} MB of {} MB ({} MB free on this computer)",
+                    memory.process_mb(),
+                    limits.machine.process_memory_mb,
+                    memory.free_mb()
+                ));
+            }
         });
+        if let Some(halt) = run.halt() {
+            ui.colored_label(egui::Color32::from_rgb(255, 120, 90), halt.to_string());
+        }
     });
 
     egui::SidePanel::right("panel")
@@ -378,14 +446,13 @@ fn ui_panels(mut contexts: EguiContexts, mut sim: ResMut<SimWorld>) {
         .show(ctx, |ui| {
             egui::ScrollArea::vertical().show(ui, |ui| {
                 ui.heading("Actors");
-                let actors: Vec<Actor> = sim.0.actors_iter().cloned().collect();
-                for actor in &actors {
+                for actor in sim.0.actors_iter().take(limits.rows_shown) {
                     ui.label(format!("{}: {} cr", actor.name, actor.treasury));
                 }
 
                 ui.separator();
                 ui.heading("Territory");
-                for loc in sim.0.locations_iter() {
+                for loc in sim.0.locations_iter().take(limits.rows_shown) {
                     let owner = loc
                         .controller
                         .and_then(|id| sim.0.actor(id))
@@ -399,7 +466,9 @@ fn ui_panels(mut contexts: EguiContexts, mut sim: ResMut<SimWorld>) {
 
                 ui.separator();
                 ui.heading("Contracts");
-                for c in sim.0.contracts_iter() {
+                // A list drawn every frame is cut off at a fixed length, so
+                // the frame costs the same however long the run has been.
+                for c in sim.0.contracts_iter().take(limits.rows_shown) {
                     let state = match &c.state {
                         ContractState::Open => "open".to_string(),
                         ContractState::Accepted { by } => format!("accepted by {by}"),

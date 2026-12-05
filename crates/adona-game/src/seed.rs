@@ -49,6 +49,40 @@ pub struct WorldSeedFile {
     /// without recompiling `adona-sim`.
     #[serde(default)]
     pub balance: BalanceConfig,
+    /// How far a run of this world may go before the viewer stops it: run
+    /// length, world size and what the machine may be asked to bear.
+    /// Optional, and any limit left out keeps its default.
+    #[serde(default)]
+    pub limits: crate::run::RunLimits,
+}
+
+impl WorldSeedFile {
+    /// Roughly how many records building this seed will create, from the
+    /// counts the file declares. Asked before building, so that a file
+    /// with a mistyped count is refused instead of being built until the
+    /// machine runs out of memory.
+    pub fn declared_records(&self) -> u64 {
+        let as_count = |length: usize| u64::try_from(length).unwrap_or(u64::MAX);
+        let factions = as_count(self.factions.len());
+        let fielded = self
+            .factions
+            .iter()
+            .flat_map(|faction| faction.toe.iter())
+            .fold(0u64, |total, slot| {
+                total.saturating_add(u64::from(slot.count))
+            });
+        let refineries = factions.saturating_mul(u64::from(self.economy.refineries_per_faction));
+        [
+            fielded,
+            refineries,
+            as_count(self.locations.len()),
+            as_count(self.routes.len()),
+            as_count(self.designs.len()),
+            as_count(self.materials.len()).saturating_mul(as_count(self.tier_names.len())),
+        ]
+        .iter()
+        .fold(factions, |total, count| total.saturating_add(*count))
+    }
 }
 
 #[derive(Debug, Deserialize)]
