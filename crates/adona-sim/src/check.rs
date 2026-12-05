@@ -1,0 +1,58 @@
+//! The consistency check.
+//!
+//! [`World::check`](crate::World::check) proves, from the state alone, that
+//! the rules the simulation promises still hold. It is deliberately
+//! independent of the code paths that change the world: it recomputes totals
+//! and indexes from scratch and compares, so a bug in a mutation cannot hide
+//! behind the bookkeeping that mutation also updated.
+//!
+//! It walks everything, so it is for tests, tools and checkpoints, not for
+//! every step of a running game.
+
+use serde::{Deserialize, Serialize};
+
+/// The promises a world keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Rule {
+    /// Balances in a currency sum to what was issued; nothing is overdrawn.
+    MoneyConserved,
+    /// Every id stored in the state names a record that exists.
+    ReferencesResolve,
+    /// Every thing has an owner and is somewhere that exists, exactly once.
+    ThingsAreSomewhere,
+    /// No record represents nothing: no empty piles.
+    NoEmptyRecords,
+    /// Identical goods in the same hands at the same spot are one pile.
+    PilesAreMerged,
+    /// Parts sit in slots that exist, accept them, and hold nothing else.
+    PartsFitTheirSlots,
+    /// Cargo is inside containers that can carry it.
+    CargoFitsItsContainer,
+    /// What is in the ground only ever goes down.
+    DepositsOnlyShrink,
+    /// Every waiting process has exactly one wake booked, and every booked
+    /// wake has a process waiting for it, none of them in the past.
+    AgendaMatchesProcesses,
+    /// Lookup structures say the same thing as the records they summarise.
+    IndexesAgree,
+    /// The id counter is ahead of every id in use.
+    IdsAreUnique,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Violation {
+    pub rule: Rule,
+    pub detail: String,
+}
+
+impl Violation {
+    pub(crate) fn new(rule: Rule, detail: String) -> Violation {
+        Violation { rule, detail }
+    }
+}
+
+impl std::fmt::Display for Violation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:?}: {}", self.rule, self.detail)
+    }
+}

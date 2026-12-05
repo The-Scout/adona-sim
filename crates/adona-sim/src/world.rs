@@ -1,0 +1,720 @@
+//! The world: all state, and the clock that moves it.
+//!
+//! # How a world is used
+//!
+//! A [`WorldBuilder`](crate::WorldBuilder) lays out the starting situation.
+//! From then on the world changes in exactly two ways:
+//!
+//! - a [`Command`](crate::Command) from outside, saying what an actor does;
+//! - the passage of time, through [`World::advance`], which runs whatever
+//!   the agenda says is due.
+//!
+//! # Determinism
+//!
+//! The same starting world, given the same commands at the same times,
+//! produces the same history on every machine. Everything here serves that:
+//! whole-number arithmetic only, ordered collections only, chance derived
+//! from the seed instead of drawn from a stream, and one id counter. It is
+//! what makes a save small (a snapshot plus the commands since), rewinding
+//! exact, and a multiplayer inventory checkable.
+//!
+//! # Mechanics and permission are separate
+//!
+//! The crate-private methods here are mechanics: they keep the world
+//! physically and financially consistent, and nothing else. Whether an actor
+//! is *allowed* to do something is decided in `command.rs`, before a
+//! mechanic is called.
+
+use crate::actors::{Actor, ActorSpec};
+use crate::agenda::{Agenda, WakeKey};
+use crate::catalog::{Catalog, Mass};
+use crate::check::{Rule, Violation};
+use crate::dice::Dice;
+use crate::events::{Discard, Ending, Event, EventKind, EventSink, Reason};
+use crate::extraction::Deposit;
+use crate::ids::*;
+use crate::ledger::{Ledger, Money};
+use crate::places::{Place, PlaceSpec};
+use crate::things::{Added, Body, Holder, Origin, Things};
+use crate::time::{Calendar, SimTime, Span};
+use crate::SimError;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// A process waiting on time. Each variant names the one record that booked
+/// it; the handler looks that record up and carries on from there.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Wake {
+    /// The works on a deposit bring up their next batch.
+    Works(DepositId),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct World {
+    pub(crate) dice: Dice,
+    pub(crate) calendar: Calendar,
+    pub(crate) now: SimTime,
+    pub(crate) ids: Ids,
+    pub(crate) events_emitted: u64,
+    pub(crate) commands_applied: u64,
+    pub(crate) catalog: Catalog,
+    pub(crate) ledger: Ledger,
+    pub(crate) actors: BTreeMap<ActorId, Actor>,
+    pub(crate) actor_keys: BTreeMap<String, ActorId>,
+    pub(crate) places: BTreeMap<PlaceId, Place>,
+    pub(crate) place_keys: BTreeMap<String, PlaceId>,
+    pub(crate) deposits: BTreeMap<DepositId, Deposit>,
+    pub(crate) things: Things,
+    pub(crate) agenda: Agenda<Wake>,
+    /// Events not yet handed to a sink. Not part of the state: it is not
+    /// saved and does not affect the digest.
+    #[serde(skip)]
+    pub(crate) outbox: Vec<Event>,
+}
+
+impl World {
+    pub(crate) fn empty(seed: u64, calendar: Calendar) -> World {
+        World {
+            dice: Dice::new(seed),
+            calendar,
+            now: SimTime::START,
+            ids: Ids::new(),
+            events_emitted: 0,
+            commands_applied: 0,
+            catalog: Catalog::default(),
+            ledger: Ledger::default(),
+            actors: BTreeMap::new(),
+            actor_keys: BTreeMap::new(),
+            places: BTreeMap::new(),
+            place_keys: BTreeMap::new(),
+            deposits: BTreeMap::new(),
+            things: Things::default(),
+            agenda: Agenda::default(),
+            outbox: Vec::new(),
+        }
+    }
+
+    // ----- Reading the world -------------------------------------------
+
+    pub fn now(&self) -> SimTime {
+        self.now
+    }
+
+    pub fn calendar(&self) -> &Calendar {
+        &self.calendar
+    }
+
+    pub fn dice(&self) -> Dice {
+        self.dice
+    }
+
+    pub fn catalog(&self) -> &Catalog {
+        &self.catalog
+    }
+
+    pub fn ledger(&self) -> &Ledger {
+        &self.ledger
+    }
+
+    pub fn things(&self) -> &Things {
+        &self.things
+    }
+
+    pub fn agenda(&self) -> &Agenda<Wake> {
+        &self.agenda
+    }
+
+    pub fn actor(&self, id: ActorId) -> Result<&Actor, SimError> {
+        self.actors.get(&id).ok_or(SimError::UnknownActor(id))
+    }
+
+    pub fn actor_by_key(&self, key: &str) -> Option<ActorId> {
+        self.actor_keys.get(key).copied()
+    }
+
+    pub fn actors(&self) -> impl Iterator<Item = &Actor> {
+        self.actors.values()
+    }
+
+    pub fn place(&self, id: PlaceId) -> Result<&Place, SimError> {
+        self.places.get(&id).ok_or(SimError::UnknownPlace(id))
+    }
+
+    pub fn place_by_key(&self, key: &str) -> Option<PlaceId> {
+        self.place_keys.get(key).copied()
+    }
+
+    pub fn places(&self) -> impl Iterator<Item = &Place> {
+        self.places.values()
+    }
+
+    pub fn deposit(&self, id: DepositId) -> Result<&Deposit, SimError> {
+        self.deposits.get(&id).ok_or(SimError::UnknownDeposit(id))
+    }
+
+    pub fn deposits(&self) -> impl Iterator<Item = &Deposit> {
+        self.deposits.values()
+    }
+
+    /// What an actor's treasury holds.
+    pub fn funds(&self, actor: ActorId) -> Result<Money, SimError> {
+        self.ledger.balance(self.actor(actor)?.treasury)
+    }
+
+    /// How many events this world has produced in its whole history.
+    pub fn events_emitted(&self) -> u64 {
+        self.events_emitted
+    }
+
+    /// How many commands this world has accepted in its whole history.
+    pub fn commands_applied(&self) -> u64 {
+        self.commands_applied
+    }
+
+    /// The mass of a thing with everything fitted to and stowed in it.
+    pub fn mass_of(&self, thing: ThingId) -> Result<Mass, SimError> {
+        let mut total = Mass::ZERO;
+        // An explicit stack instead of recursion, so deep nesting in a
+        // scenario's data cannot overflow the call stack.
+        let mut pending = vec![thing];
+        while let Some(id) = pending.pop() {
+            match self.things.get(id)?.body {
+                Body::Bulk {
+                    commodity,
+                    quantity,
+                    ..
+                } => {
+                    let unit = self.catalog.commodity(commodity)?.spec.unit_mass;
+                    total = total.plus(unit.times(quantity)?)?;
+                }
+                Body::Serial { design, .. } => {
+                    total = total.plus(self.catalog.design(design)?.spec.mass)?;
+                    pending.extend(self.things.parts(id).map(|part| part.id));
+                    pending.extend(self.things.at(Holder::Inside(id)).map(|cargo| cargo.id));
+                }
+            }
+        }
+        Ok(total)
+    }
+
+    /// The mass of everything stowed in a container.
+    pub fn load_of(&self, container: ThingId) -> Result<Mass, SimError> {
+        let mut total = Mass::ZERO;
+        for cargo in self.things.at(Holder::Inside(container)) {
+            total = total.plus(self.mass_of(cargo.id)?)?;
+        }
+        Ok(total)
+    }
+
+    // ----- Time -----------------------------------------------------------
+
+    /// Runs the world forward to `until`, handing every event to `sink` as
+    /// it happens. Returns how many wakes ran.
+    ///
+    /// An error here means a process hit a state it should never be in. The
+    /// world may then be part-way through the stretch; the caller should
+    /// treat it as broken and restore a snapshot.
+    pub fn advance(&mut self, until: SimTime, sink: &mut dyn EventSink) -> Result<u64, SimError> {
+        if until < self.now {
+            return Err(SimError::TimeRunsForward);
+        }
+        self.flush(sink);
+        let mut ran: u64 = 0;
+        while let Some((key, wake)) = self.agenda.take_due(until) {
+            self.now = key.at;
+            self.run(key, wake)?;
+            // Flushing per wake keeps the outbox to one wake's worth of
+            // events however long the stretch being advanced is.
+            self.flush(sink);
+            ran = ran.saturating_add(1);
+        }
+        self.now = until;
+        Ok(ran)
+    }
+
+    /// [`World::advance`] for hosts that do not want the events.
+    pub fn advance_to(&mut self, until: SimTime) -> Result<u64, SimError> {
+        self.advance(until, &mut Discard)
+    }
+
+    /// Takes the events produced since the last advance or the last call.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.outbox)
+    }
+
+    fn flush(&mut self, sink: &mut dyn EventSink) {
+        for event in self.outbox.drain(..) {
+            sink.event(event);
+        }
+    }
+
+    fn run(&mut self, key: WakeKey, wake: Wake) -> Result<(), SimError> {
+        match wake {
+            Wake::Works(deposit) => self.run_works(deposit, key),
+        }
+    }
+
+    /// Books a wake `after` from now. The delay must be positive: a process
+    /// that could wake itself at the current instant could loop forever, and
+    /// a strictly later wake is what makes advancing to the present a no-op,
+    /// which replaying a command log relies on.
+    pub(crate) fn book(&mut self, after: Span, wake: Wake) -> Result<WakeKey, SimError> {
+        if after.is_zero() {
+            return Err(SimError::InvalidDefinition(
+                "a process must wait a positive time",
+            ));
+        }
+        self.agenda.book(self.now.after(after)?, wake)
+    }
+
+    pub(crate) fn emit(&mut self, kind: EventKind) {
+        let seq = self.events_emitted;
+        // Saturating rather than checked: reaching 2^64 events is not
+        // physically possible, and emitting must not be able to fail.
+        self.events_emitted = self.events_emitted.saturating_add(1);
+        self.outbox.push(Event {
+            seq,
+            at: self.now,
+            kind,
+        });
+    }
+
+    // ----- Mechanics: money ---------------------------------------------
+
+    pub(crate) fn issue(&mut self, to: AccountId, amount: Money) -> Result<(), SimError> {
+        self.ledger.issue(to, amount)?;
+        self.emit(EventKind::MoneyIssued {
+            account: to,
+            amount,
+        });
+        Ok(())
+    }
+
+    pub(crate) fn pay(
+        &mut self,
+        from: AccountId,
+        to: AccountId,
+        amount: Money,
+        reason: Reason,
+    ) -> Result<(), SimError> {
+        self.ledger.transfer(from, to, amount)?;
+        self.emit(EventKind::MoneyMoved {
+            from,
+            to,
+            amount,
+            reason,
+        });
+        Ok(())
+    }
+
+    // ----- Mechanics: definitions ---------------------------------------
+
+    pub(crate) fn add_actor(&mut self, spec: ActorSpec) -> Result<ActorId, SimError> {
+        if spec.key.is_empty() {
+            return Err(SimError::InvalidDefinition("an actor needs a key"));
+        }
+        if self.actor_keys.contains_key(&spec.key) {
+            return Err(SimError::DuplicateKey(spec.key));
+        }
+        self.ledger.currency(spec.currency)?;
+        let id = ActorId(self.ids.take()?);
+        let treasury = AccountId(self.ids.take()?);
+        self.ledger.open(treasury, id, spec.currency)?;
+        // The key is stored twice, once to find the actor and once on it.
+        self.actor_keys.insert(spec.key.clone(), id);
+        self.actors.insert(
+            id,
+            Actor {
+                id,
+                key: spec.key,
+                name: spec.name,
+                tags: spec.tags,
+                treasury,
+            },
+        );
+        Ok(id)
+    }
+
+    pub(crate) fn add_place(&mut self, spec: PlaceSpec) -> Result<PlaceId, SimError> {
+        if spec.key.is_empty() {
+            return Err(SimError::InvalidDefinition("a place needs a key"));
+        }
+        if self.place_keys.contains_key(&spec.key) {
+            return Err(SimError::DuplicateKey(spec.key));
+        }
+        if let Some(controller) = spec.controller {
+            self.actor(controller)?;
+        }
+        let id = PlaceId(self.ids.take()?);
+        // The key is stored twice, once to find the place and once on it.
+        self.place_keys.insert(spec.key.clone(), id);
+        self.places.insert(
+            id,
+            Place {
+                id,
+                key: spec.key,
+                name: spec.name,
+                position: spec.position,
+                controller: spec.controller,
+                tags: spec.tags,
+            },
+        );
+        Ok(id)
+    }
+
+    // ----- Mechanics: things --------------------------------------------
+
+    /// Decides whether `holder` can take on goods of this `body` and `mass`
+    /// for `owner`. `load_already_counted` is true when the goods are in
+    /// that holder already and only their owner is changing.
+    fn admit(
+        &self,
+        holder: Holder,
+        owner: ActorId,
+        body: Body,
+        mass: Mass,
+        load_already_counted: bool,
+    ) -> Result<(), SimError> {
+        match holder {
+            Holder::Place(place) => {
+                self.place(place)?;
+            }
+            Holder::Inside(container) => {
+                let Body::Serial { design, .. } = self.things.get(container)?.body else {
+                    return Err(SimError::NotAContainer(container));
+                };
+                let carries = self.catalog.design(design)?.spec.carries;
+                if carries == Mass::ZERO {
+                    return Err(SimError::NotAContainer(container));
+                }
+                if !load_already_counted && self.load_of(container)?.plus(mass)? > carries {
+                    return Err(SimError::OverCapacity { container });
+                }
+            }
+            Holder::Fitted { host, slot } => {
+                let host_record = self.things.get(host)?;
+                let Body::Serial {
+                    design: host_design,
+                    ..
+                } = host_record.body
+                else {
+                    return Err(SimError::NotSerial(host));
+                };
+                let Body::Serial { design, .. } = body else {
+                    return Err(SimError::InvalidDefinition(
+                        "a pile cannot be fitted to a slot",
+                    ));
+                };
+                let spec = &self.catalog.design(host_design)?.spec;
+                let Some(slot_spec) = spec.slots.get(usize::from(slot)) else {
+                    return Err(SimError::NoSuchSlot { host, slot });
+                };
+                if !slot_spec.accepts.contains(&design) {
+                    return Err(SimError::SlotRejects { host, slot, design });
+                }
+                if host_record.owner != owner {
+                    return Err(SimError::NotOwner {
+                        actor: owner,
+                        thing: host,
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn body_mass(&self, body: Body) -> Result<Mass, SimError> {
+        match body {
+            Body::Bulk {
+                commodity,
+                quantity,
+                ..
+            } => self
+                .catalog
+                .commodity(commodity)?
+                .spec
+                .unit_mass
+                .times(quantity),
+            Body::Serial { design, .. } => Ok(self.catalog.design(design)?.spec.mass),
+        }
+    }
+
+    /// Brings something new into play. The caller says why by emitting its
+    /// own event when the goods joined an existing pile.
+    pub(crate) fn put(
+        &mut self,
+        owner: ActorId,
+        holder: Holder,
+        origin: Origin,
+        body: Body,
+    ) -> Result<Added, SimError> {
+        self.actor(owner)?;
+        let mass = self.body_mass(body)?;
+        self.admit(holder, owner, body, mass, false)?;
+        let added = self
+            .things
+            .add(&mut self.ids, self.now, owner, holder, origin, body)?;
+        if added.is_new {
+            let thing = *self.things.get(added.thing)?;
+            self.emit(EventKind::ThingAdded { thing });
+        }
+        Ok(added)
+    }
+
+    /// Changes who owns a thing, what holds it, or both. Returns the record
+    /// the goods are in afterwards.
+    pub(crate) fn hand_over(
+        &mut self,
+        thing: ThingId,
+        quantity: Option<u64>,
+        owner: ActorId,
+        holder: Holder,
+    ) -> Result<ThingId, SimError> {
+        self.actor(owner)?;
+        let current = *self.things.get(thing)?;
+        // Asked first so that putting a thing inside itself is reported as
+        // what it is, not as whatever else is also wrong with the attempt.
+        if holder
+            .host()
+            .is_some_and(|host| self.things.is_within(host, thing))
+        {
+            return Err(SimError::WouldContainItself(thing));
+        }
+        let (body, mass) = match (current.body, quantity) {
+            (
+                Body::Bulk {
+                    commodity, grade, ..
+                },
+                Some(moving),
+            ) => {
+                let part = Body::Bulk {
+                    commodity,
+                    quantity: moving,
+                    grade,
+                };
+                (part, self.body_mass(part)?)
+            }
+            _ => (current.body, self.mass_of(thing)?),
+        };
+        self.admit(holder, owner, body, mass, current.holder == holder)?;
+        let done = self
+            .things
+            .reassign(&mut self.ids, self.now, thing, quantity, owner, holder)?;
+        if done.is_new {
+            let record = *self.things.get(done.result)?;
+            self.emit(EventKind::ThingAdded { thing: record });
+        }
+        self.emit(EventKind::ThingReassigned {
+            from: thing,
+            into: done.result,
+            quantity: done.quantity,
+            owner,
+            holder,
+        });
+        if let Some(absorbed) = done.absorbed {
+            self.emit(EventKind::ThingRetired {
+                thing: absorbed,
+                cause: Ending::Joined { pile: done.result },
+            });
+        }
+        Ok(done.result)
+    }
+
+    /// Takes goods out of play for good.
+    pub(crate) fn remove(
+        &mut self,
+        thing: ThingId,
+        quantity: Option<u64>,
+        cause: Ending,
+    ) -> Result<u64, SimError> {
+        let taken = self.things.take(thing, quantity)?;
+        match taken.gone {
+            Some(record) => self.emit(EventKind::ThingRetired {
+                thing: record,
+                cause,
+            }),
+            None => self.emit(EventKind::PileReduced {
+                thing,
+                quantity: taken.quantity,
+                cause,
+            }),
+        }
+        Ok(taken.quantity)
+    }
+
+    // ----- The consistency check ----------------------------------------
+
+    /// Proves the world's promises from its state alone. See [`crate::check`].
+    pub fn check(&self) -> Result<(), Vec<Violation>> {
+        let mut out = Vec::new();
+        self.ledger.find_violations(&mut out);
+        self.catalog.find_violations(&mut out);
+        self.things.find_violations(&mut out);
+        self.find_world_violations(&mut out);
+        self.find_extraction_violations(&mut out);
+        if out.is_empty() {
+            Ok(())
+        } else {
+            Err(out)
+        }
+    }
+
+    fn find_world_violations(&self, out: &mut Vec<Violation>) {
+        let upcoming = self.ids.upcoming();
+        let mut seen_ids = std::collections::BTreeSet::new();
+        let mut claim = |raw: u64, what: String, out: &mut Vec<Violation>| {
+            if raw >= upcoming {
+                out.push(Violation::new(
+                    Rule::IdsAreUnique,
+                    format!("{what} is ahead of the counter"),
+                ));
+            }
+            if !seen_ids.insert(raw) {
+                out.push(Violation::new(
+                    Rule::IdsAreUnique,
+                    format!("{what} reuses an id"),
+                ));
+            }
+        };
+
+        for actor in self.actors.values() {
+            claim(actor.id.0, actor.id.to_string(), out);
+            if self.actor_keys.get(&actor.key) != Some(&actor.id) {
+                out.push(Violation::new(
+                    Rule::IndexesAgree,
+                    format!("key {:?} does not lead back to {}", actor.key, actor.id),
+                ));
+            }
+            match self.ledger.account(actor.treasury) {
+                Ok(account) if account.holder == actor.id => {}
+                _ => out.push(Violation::new(
+                    Rule::ReferencesResolve,
+                    format!("{} has no treasury account of its own", actor.id),
+                )),
+            }
+        }
+        for account in self.ledger.accounts() {
+            claim(account.id.0, account.id.to_string(), out);
+            if !self.actors.contains_key(&account.holder) {
+                out.push(Violation::new(
+                    Rule::ReferencesResolve,
+                    format!("{} is held by unknown {}", account.id, account.holder),
+                ));
+            }
+        }
+        for currency in self.ledger.currencies() {
+            claim(currency.id.0, currency.id.to_string(), out);
+        }
+        for commodity in self.catalog.commodities() {
+            claim(commodity.id.0, commodity.id.to_string(), out);
+        }
+        for design in self.catalog.designs() {
+            claim(design.id.0, design.id.to_string(), out);
+        }
+        for place in self.places.values() {
+            claim(place.id.0, place.id.to_string(), out);
+            if self.place_keys.get(&place.key) != Some(&place.id) {
+                out.push(Violation::new(
+                    Rule::IndexesAgree,
+                    format!("key {:?} does not lead back to {}", place.key, place.id),
+                ));
+            }
+            if let Some(controller) = place.controller {
+                if !self.actors.contains_key(&controller) {
+                    out.push(Violation::new(
+                        Rule::ReferencesResolve,
+                        format!("{} is controlled by unknown {controller}", place.id),
+                    ));
+                }
+            }
+        }
+        for deposit in self.deposits.values() {
+            claim(deposit.id.0, deposit.id.to_string(), out);
+        }
+        if self.actor_keys.len() != self.actors.len() || self.place_keys.len() != self.places.len()
+        {
+            out.push(Violation::new(
+                Rule::IndexesAgree,
+                "a key map and the records it names differ in size".to_string(),
+            ));
+        }
+
+        for thing in self.things.iter() {
+            claim(thing.id.0, thing.id.to_string(), out);
+            if !self.actors.contains_key(&thing.owner) {
+                out.push(Violation::new(
+                    Rule::ThingsAreSomewhere,
+                    format!("{} is owned by unknown {}", thing.id, thing.owner),
+                ));
+            }
+            if let Holder::Place(place) = thing.holder {
+                if !self.places.contains_key(&place) {
+                    out.push(Violation::new(
+                        Rule::ThingsAreSomewhere,
+                        format!("{} is at unknown {place}", thing.id),
+                    ));
+                }
+            }
+            match thing.body {
+                Body::Bulk { commodity, .. } => {
+                    if self.catalog.commodity(commodity).is_err() {
+                        out.push(Violation::new(
+                            Rule::ReferencesResolve,
+                            format!("{} is a pile of unknown {commodity}", thing.id),
+                        ));
+                    }
+                }
+                Body::Serial { design, .. } => {
+                    let Ok(definition) = self.catalog.design(design) else {
+                        out.push(Violation::new(
+                            Rule::ReferencesResolve,
+                            format!("{} is of unknown {design}", thing.id),
+                        ));
+                        continue;
+                    };
+                    let carries = definition.spec.carries;
+                    let has_cargo = self.things.at(Holder::Inside(thing.id)).next().is_some();
+                    if has_cargo && self.load_of(thing.id).map_or(true, |load| load > carries) {
+                        out.push(Violation::new(
+                            Rule::CargoFitsItsContainer,
+                            format!("{} carries more than its design allows", thing.id),
+                        ));
+                    }
+                    if let Holder::Fitted { host, slot } = thing.holder {
+                        let accepted = self
+                            .things
+                            .get(host)
+                            .ok()
+                            .and_then(|record| match record.body {
+                                Body::Serial {
+                                    design: host_design,
+                                    ..
+                                } => Some(host_design),
+                                Body::Bulk { .. } => None,
+                            })
+                            .and_then(|host_design| self.catalog.design(host_design).ok())
+                            .and_then(|host_def| host_def.spec.slots.get(usize::from(slot)))
+                            .is_some_and(|slot_spec| slot_spec.accepts.contains(&design));
+                        if !accepted {
+                            out.push(Violation::new(
+                                Rule::PartsFitTheirSlots,
+                                format!("{} does not belong in slot {slot} of {host}", thing.id),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Wakes are always booked strictly ahead and advancing runs every
+        // wake up to the present, so nothing may be due now or earlier.
+        if let Some(next) = self.agenda.next_at() {
+            if next <= self.now {
+                out.push(Violation::new(
+                    Rule::AgendaMatchesProcesses,
+                    format!("a wake is booked for {next}, not after now ({})", self.now),
+                ));
+            }
+        }
+    }
+}

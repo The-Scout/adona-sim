@@ -1,0 +1,60 @@
+//! # adona-sim
+//!
+//! A deterministic world simulation core with no engine attached. A game
+//! renders it, lets players act in it, and can take a piece of it away to
+//! play out in detail; the world itself keeps running whether or not anyone
+//! is looking.
+//!
+//! ## What it promises
+//!
+//! - **Everything is real.** Every physical thing has exactly one owner and
+//!   is in exactly one place. Nothing is spawned, and nothing vanishes
+//!   without a record of where it went. See [`things`].
+//! - **Money is conserved.** Balances only change by transfers between
+//!   accounts; new money enters only by an explicit act of issue. See
+//!   [`ledger`].
+//! - **History is repeatable.** The same starting world and the same
+//!   commands at the same times give the same result on any machine. See
+//!   [`world`].
+//! - **Cost follows activity.** Time moves by an [`agenda`] of what is due,
+//!   not by sweeping the whole world on a fixed step, and history is handed
+//!   to the host as [`events`] rather than piling up in the running state.
+//! - **The promises are checked.** [`World::check`] proves them from the
+//!   state alone, and the tests run it constantly.
+//!
+//! ## What it leaves to data
+//!
+//! No setting is built in: there are no named factions, goods, designs or
+//! tuning numbers in this crate. A scenario supplies all of that through a
+//! [`WorldBuilder`].
+//!
+//! ## What it leaves to the host
+//!
+//! Nothing here reads or writes files. Persistence goes through the small
+//! [`storage::SimStore`] interface; [`storage::MemoryStore`] keeps
+//! everything in memory.
+
+pub mod actors;
+pub mod agenda;
+pub mod build;
+pub mod catalog;
+pub mod check;
+pub mod command;
+pub mod dice;
+pub mod error;
+pub mod events;
+pub mod extraction;
+pub mod ids;
+pub mod ledger;
+mod pairs;
+pub mod places;
+pub mod snapshot;
+pub mod storage;
+pub mod things;
+pub mod time;
+pub mod world;
+
+pub use build::WorldBuilder;
+pub use command::{Action, Command, Receipt};
+pub use error::SimError;
+pub use world::World;

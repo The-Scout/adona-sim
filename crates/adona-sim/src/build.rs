@@ -1,0 +1,137 @@
+//! Building a world's starting situation.
+//!
+//! Everything that exists before the clock starts is laid out through a
+//! [`WorldBuilder`]: definitions, actors, places, the starting money supply
+//! and the goods already in the world. Each method takes a plain description
+//! and returns the real id it created, so a scenario loader can wire records
+//! together without the builder knowing anything about the scenario.
+//!
+//! Building is a separate type from the finished [`World`] on purpose. Once
+//! `build` hands the world over, the only ways to change it are commands and
+//! time, which is what keeps its history replayable. There is no back door
+//! for conjuring goods or money into a running world.
+
+use crate::actors::ActorSpec;
+use crate::catalog::{CommoditySpec, DesignSpec, Grade};
+use crate::events::EventKind;
+use crate::extraction::DepositSpec;
+use crate::ids::*;
+use crate::ledger::Money;
+use crate::places::PlaceSpec;
+use crate::things::{Body, Holder, Origin};
+use crate::time::Calendar;
+use crate::world::World;
+use crate::SimError;
+
+#[derive(Debug, Clone)]
+pub struct WorldBuilder {
+    world: World,
+}
+
+impl WorldBuilder {
+    /// `seed` decides every roll of chance the world will ever make.
+    pub fn new(seed: u64, calendar: Calendar) -> WorldBuilder {
+        WorldBuilder {
+            world: World::empty(seed, calendar),
+        }
+    }
+
+    /// The world as laid out so far, for looking things up while building.
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
+    pub fn currency(&mut self, key: &str) -> Result<CurrencyId, SimError> {
+        let id = CurrencyId(self.world.ids.take()?);
+        self.world.ledger.add_currency(id, key)?;
+        Ok(id)
+    }
+
+    pub fn commodity(&mut self, spec: CommoditySpec) -> Result<CommodityId, SimError> {
+        let id = CommodityId(self.world.ids.take()?);
+        self.world.catalog.add_commodity(id, spec)?;
+        Ok(id)
+    }
+
+    /// Designs named in a slot's accept-list must already be defined, so
+    /// parts are defined before the things they fit into.
+    pub fn design(&mut self, spec: DesignSpec) -> Result<DesignId, SimError> {
+        let id = DesignId(self.world.ids.take()?);
+        self.world.catalog.add_design(id, spec)?;
+        Ok(id)
+    }
+
+    pub fn actor(&mut self, spec: ActorSpec) -> Result<ActorId, SimError> {
+        self.world.add_actor(spec)
+    }
+
+    pub fn place(&mut self, spec: PlaceSpec) -> Result<PlaceId, SimError> {
+        self.world.add_place(spec)
+    }
+
+    pub fn deposit(&mut self, spec: DepositSpec) -> Result<DepositId, SimError> {
+        self.world.add_deposit(spec)
+    }
+
+    /// Puts starting money into an actor's treasury. This is the scenario's
+    /// money supply: after the build, money only moves.
+    pub fn issue(&mut self, to: ActorId, amount: Money) -> Result<(), SimError> {
+        let account = self.world.actor(to)?.treasury;
+        self.world.issue(account, amount)
+    }
+
+    /// Places goods that exist at the start.
+    pub fn bulk(
+        &mut self,
+        owner: ActorId,
+        holder: Holder,
+        commodity: CommodityId,
+        grade: Grade,
+        quantity: u64,
+    ) -> Result<ThingId, SimError> {
+        let body = Body::Bulk {
+            commodity,
+            quantity,
+            grade,
+        };
+        let added = self.world.put(owner, holder, Origin::Seeded, body)?;
+        if !added.is_new {
+            self.world.emit(EventKind::PileSeeded {
+                thing: added.thing,
+                quantity,
+            });
+        }
+        Ok(added.thing)
+    }
+
+    /// Places an individual object that exists at the start. To start it
+    /// fitted to a host or stowed in a container, pass that as the holder.
+    pub fn serial(
+        &mut self,
+        owner: ActorId,
+        holder: Holder,
+        design: DesignId,
+        grade: Grade,
+    ) -> Result<ThingId, SimError> {
+        let body = Body::Serial { design, grade };
+        Ok(self.world.put(owner, holder, Origin::Seeded, body)?.thing)
+    }
+
+    /// Starts a deposit already being worked by whoever controls its place.
+    pub fn works(&mut self, deposit: DepositId) -> Result<(), SimError> {
+        let place = self.world.deposit(deposit)?.place;
+        let Some(operator) = self.world.place(place)?.controller else {
+            return Err(SimError::InvalidDefinition(
+                "nobody controls the deposit's place",
+            ));
+        };
+        self.world.start_works(deposit, operator)
+    }
+
+    /// Finishes the build. Fails if the starting situation breaks any of the
+    /// world's promises.
+    pub fn build(self) -> Result<World, SimError> {
+        self.world.check().map_err(SimError::Broken)?;
+        Ok(self.world)
+    }
+}

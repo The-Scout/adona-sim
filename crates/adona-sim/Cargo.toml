@@ -1,0 +1,10 @@
+[package]
+name = "adona-sim"
+description = "A deterministic, engine-agnostic world simulation core: real things with one owner and one holder, a conserved money ledger, and event-driven time."
+version = "0.2.0"
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

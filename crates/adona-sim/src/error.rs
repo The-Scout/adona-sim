@@ -1,0 +1,170 @@
+//! Simulation errors.
+//!
+//! An error means the request was refused and the world is exactly as it
+//! was. That is how the rule that everything is real is enforced at the
+//! door: nobody can move a thing that is not there, spend money they do not
+//! hold, or act on what belongs to someone else.
+
+use crate::check::Violation;
+use crate::ids::*;
+use crate::ledger::Money;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SimError {
+    UnknownActor(ActorId),
+    UnknownPlace(PlaceId),
+    UnknownCommodity(CommodityId),
+    UnknownDesign(DesignId),
+    UnknownThing(ThingId),
+    UnknownCurrency(CurrencyId),
+    UnknownAccount(AccountId),
+    UnknownDeposit(DepositId),
+
+    /// A definition was rejected; the text says which rule it broke.
+    InvalidDefinition(&'static str),
+    /// Keys name definitions in data files, so each must be unique.
+    DuplicateKey(String),
+
+    /// The actor does not own the thing it is trying to use.
+    NotOwner {
+        actor: ActorId,
+        thing: ThingId,
+    },
+    /// The actor does not control the place it is trying to use.
+    NotController {
+        actor: ActorId,
+        place: PlaceId,
+    },
+    /// Two things that must be physically together are not.
+    NotTogether,
+    /// A quantity or amount of zero would change nothing.
+    NothingToDo,
+    /// A quantity was asked of something that is not a pile.
+    NotBulk(ThingId),
+    /// The operation needs an individual object, not a pile.
+    NotSerial(ThingId),
+    /// The pile holds less than was asked for.
+    InsufficientQuantity {
+        thing: ThingId,
+        wanted: u64,
+        available: u64,
+    },
+    /// The account holds less than the payment. Money is real too.
+    InsufficientFunds {
+        account: AccountId,
+        wanted: Money,
+        available: Money,
+    },
+    /// Money in different currencies cannot be moved between accounts.
+    CurrencyMismatch,
+    /// A thing still attached to its host must be detached first.
+    Fitted(ThingId),
+    /// The thing is not fitted or stowed in anything.
+    NotHeldByThing(ThingId),
+    /// The host's design has no such slot.
+    NoSuchSlot {
+        host: ThingId,
+        slot: u16,
+    },
+    /// The slot already holds a part.
+    SlotOccupied {
+        host: ThingId,
+        slot: u16,
+    },
+    /// The slot's accept-list does not include the part's design.
+    SlotRejects {
+        host: ThingId,
+        slot: u16,
+        design: DesignId,
+    },
+    /// The target cannot carry cargo at all.
+    NotAContainer(ThingId),
+    /// The load would exceed what the container can carry.
+    OverCapacity {
+        container: ThingId,
+    },
+    /// A thing cannot be put inside itself, directly or through its contents.
+    WouldContainItself(ThingId),
+    /// The thing still has contents or parts; they must be dealt with first.
+    NotEmpty(ThingId),
+    /// The deposit is already being worked.
+    AlreadyWorked(DepositId),
+    /// The deposit is not being worked.
+    NotWorked(DepositId),
+    /// Nothing is left in the ground.
+    Exhausted(DepositId),
+    /// Time only runs forward; going back is done by restoring a snapshot.
+    TimeRunsForward,
+    /// Arithmetic on a quantity, amount or time left its range.
+    Overflow,
+    /// A snapshot could not be read back, or did not match its digest.
+    BadSnapshot(String),
+    /// The world failed its own consistency check. Always a bug in the
+    /// simulation, never a consequence of valid play.
+    Broken(Vec<Violation>),
+}
+
+impl std::fmt::Display for SimError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        use SimError::*;
+        match self {
+            UnknownActor(id) => write!(f, "unknown {id}"),
+            UnknownPlace(id) => write!(f, "unknown {id}"),
+            UnknownCommodity(id) => write!(f, "unknown {id}"),
+            UnknownDesign(id) => write!(f, "unknown {id}"),
+            UnknownThing(id) => write!(f, "unknown {id}"),
+            UnknownCurrency(id) => write!(f, "unknown {id}"),
+            UnknownAccount(id) => write!(f, "unknown {id}"),
+            UnknownDeposit(id) => write!(f, "unknown {id}"),
+            InvalidDefinition(rule) => write!(f, "invalid definition: {rule}"),
+            DuplicateKey(key) => write!(f, "the key {key:?} is already in use"),
+            NotOwner { actor, thing } => write!(f, "{actor} does not own {thing}"),
+            NotController { actor, place } => write!(f, "{actor} does not control {place}"),
+            NotTogether => write!(f, "the things involved are not in the same place"),
+            NothingToDo => write!(f, "the request would change nothing"),
+            NotBulk(id) => write!(f, "{id} is not a pile"),
+            NotSerial(id) => write!(f, "{id} is not an individual object"),
+            InsufficientQuantity {
+                thing,
+                wanted,
+                available,
+            } => {
+                write!(f, "{thing} holds {available}, not the {wanted} asked for")
+            }
+            InsufficientFunds {
+                account,
+                wanted,
+                available,
+            } => {
+                write!(f, "{account} holds {available}, not the {wanted} needed")
+            }
+            CurrencyMismatch => write!(f, "the accounts are in different currencies"),
+            Fitted(id) => write!(f, "{id} is fitted to a host and must be detached first"),
+            NotHeldByThing(id) => write!(f, "{id} is not fitted to or stowed in anything"),
+            NoSuchSlot { host, slot } => write!(f, "{host} has no slot {slot}"),
+            SlotOccupied { host, slot } => write!(f, "slot {slot} of {host} is occupied"),
+            SlotRejects { host, slot, design } => {
+                write!(f, "slot {slot} of {host} does not accept {design}")
+            }
+            NotAContainer(id) => write!(f, "{id} cannot carry cargo"),
+            OverCapacity { container } => write!(f, "{container} cannot carry that much"),
+            WouldContainItself(id) => write!(f, "{id} cannot be put inside itself"),
+            NotEmpty(id) => write!(f, "{id} still has contents or parts"),
+            AlreadyWorked(id) => write!(f, "{id} is already being worked"),
+            NotWorked(id) => write!(f, "{id} is not being worked"),
+            Exhausted(id) => write!(f, "{id} is exhausted"),
+            TimeRunsForward => write!(f, "time cannot be advanced backwards"),
+            Overflow => write!(f, "arithmetic overflow"),
+            BadSnapshot(why) => write!(f, "bad snapshot: {why}"),
+            Broken(violations) => {
+                write!(
+                    f,
+                    "the world failed its consistency check ({} violation(s))",
+                    violations.len()
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for SimError {}

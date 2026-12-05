@@ -1,0 +1,119 @@
+//! Events: what happened, for whoever is listening.
+//!
+//! Events are how history leaves the simulation. The world does not keep
+//! them: it hands each one to the host's [`EventSink`] and forgets it, so a
+//! long war does not make the running state heavier. A save backend keeps
+//! them as the permanent record, a viewer turns them into what the player
+//! sees, and a test can simply collect them in a `Vec`.
+//!
+//! A record that leaves play travels out in full inside its event, which is
+//! what lets an archive answer "where did this come from?" long after the
+//! thing itself is gone.
+
+use crate::ids::*;
+use crate::ledger::Money;
+use crate::things::{Holder, Thing};
+use crate::time::SimTime;
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Event {
+    /// Position in the world's whole history, counted from zero.
+    pub seq: u64,
+    pub at: SimTime,
+    pub kind: EventKind,
+}
+
+/// Why money moved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Reason {
+    /// One actor chose to pay another.
+    Payment,
+}
+
+/// Why goods left play.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Ending {
+    /// The record's goods became part of another pile of the same goods.
+    Joined { pile: ThingId },
+    /// The owner deliberately destroyed them.
+    Destroyed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum EventKind {
+    MoneyIssued {
+        account: AccountId,
+        amount: Money,
+    },
+    MoneyMoved {
+        from: AccountId,
+        to: AccountId,
+        amount: Money,
+        reason: Reason,
+    },
+    /// A new record entered play.
+    ThingAdded {
+        thing: Thing,
+    },
+    /// Goods that existed before the clock started were added to a pile.
+    PileSeeded {
+        thing: ThingId,
+        quantity: u64,
+    },
+    /// Goods changed owner, holder, or both. `from` and `into` differ when
+    /// only part of a pile moved, or when it joined a pile already there.
+    ThingReassigned {
+        from: ThingId,
+        into: ThingId,
+        quantity: u64,
+        owner: ActorId,
+        holder: Holder,
+    },
+    /// Part of a pile left play; the rest remains.
+    PileReduced {
+        thing: ThingId,
+        quantity: u64,
+        cause: Ending,
+    },
+    /// A record left play. It is carried here whole so an archive can keep it.
+    ThingRetired {
+        thing: Thing,
+        cause: Ending,
+    },
+    WorksStarted {
+        deposit: DepositId,
+        operator: ActorId,
+    },
+    WorksStopped {
+        deposit: DepositId,
+        operator: ActorId,
+    },
+    Extracted {
+        deposit: DepositId,
+        into: ThingId,
+        quantity: u64,
+    },
+    DepositExhausted {
+        deposit: DepositId,
+    },
+}
+
+/// Receives events as they happen.
+pub trait EventSink {
+    fn event(&mut self, event: Event);
+}
+
+impl EventSink for Vec<Event> {
+    fn event(&mut self, event: Event) {
+        self.push(event);
+    }
+}
+
+/// A sink for hosts that do not want the events.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Discard;
+
+impl EventSink for Discard {
+    fn event(&mut self, _event: Event) {}
+}
