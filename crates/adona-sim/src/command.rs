@@ -14,6 +14,7 @@
 use crate::events::{Ending, Reason};
 use crate::ids::*;
 use crate::ledger::Money;
+use crate::limits::Resource;
 use crate::parties::Whereabouts;
 use crate::routes::Step;
 use crate::things::Holder;
@@ -80,6 +81,40 @@ pub enum Action {
     Halt { party: PartyId },
 }
 
+impl Action {
+    /// The kind of record this action can add to the world, if any. Asked
+    /// before a command runs so that a world at one of its limits refuses
+    /// only what would grow it: paying, destroying, halting and the like
+    /// still work.
+    fn may_add(&self) -> Option<Resource> {
+        match self {
+            // Taking part of a pile can leave a second record behind.
+            Action::Give {
+                quantity: Some(_), ..
+            }
+            | Action::Stow {
+                quantity: Some(_), ..
+            }
+            | Action::Unstow {
+                quantity: Some(_), ..
+            } => Some(Resource::Things),
+            Action::FormParty { .. } => Some(Resource::Parties),
+            Action::StartWorks { .. } | Action::Travel { .. } => Some(Resource::BookedWakes),
+            Action::Pay { .. }
+            | Action::Give { quantity: None, .. }
+            | Action::Stow { quantity: None, .. }
+            | Action::Unstow { quantity: None, .. }
+            | Action::Fit { .. }
+            | Action::Unfit { .. }
+            | Action::Destroy { .. }
+            | Action::StopWorks { .. }
+            | Action::JoinParty { .. }
+            | Action::LeaveParty { .. }
+            | Action::Halt { .. } => None,
+        }
+    }
+}
+
 /// What an accepted command produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Receipt {
@@ -103,6 +138,12 @@ impl World {
     pub fn apply(&mut self, command: &Command) -> Result<Receipt, SimError> {
         let actor = command.actor;
         self.actor(actor)?;
+        // Every command produces events; refuse to pile more onto a host
+        // that is not collecting them.
+        self.room_for(Resource::PendingEvents)?;
+        if let Some(what) = command.action.may_add() {
+            self.room_for(what)?;
+        }
         let receipt = match &command.action {
             Action::Pay { to, amount } => {
                 let from = self.actor(actor)?.treasury;

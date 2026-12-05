@@ -19,6 +19,9 @@
 //! - **Cost follows activity.** Time moves by an [`agenda`] of what is due,
 //!   not by sweeping the whole world on a fixed step, and history is handed
 //!   to the host as [`events`] rather than piling up in the running state.
+//! - **It stops before it hurts.** [`limits`] cap how large a world may
+//!   grow, how much one call may do and how big a save may be, so a
+//!   runaway run ends with a clear message and an intact world.
 //! - **The promises are checked.** [`World::check`] proves them from the
 //!   state alone, and the tests run it constantly.
 //!
@@ -46,6 +49,7 @@ pub mod events;
 pub mod extraction;
 pub mod ids;
 pub mod ledger;
+pub mod limits;
 mod pairs;
 pub mod parties;
 pub mod places;

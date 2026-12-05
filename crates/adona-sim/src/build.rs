@@ -10,6 +10,10 @@
 //! `build` hands the world over, the only ways to change it are commands and
 //! time, which is what keeps its history replayable. There is no back door
 //! for conjuring goods or money into a running world.
+//!
+//! The builder honours the world's [`Limits`]: a scenario too large for
+//! them is refused at the record that goes over, with a message saying
+//! which limit, rather than being loaded until memory runs out.
 
 use crate::actors::ActorSpec;
 use crate::catalog::{CommoditySpec, DesignSpec, Grade, ModeSpec};
@@ -17,6 +21,7 @@ use crate::events::EventKind;
 use crate::extraction::DepositSpec;
 use crate::ids::*;
 use crate::ledger::Money;
+use crate::limits::{Limits, Resource};
 use crate::places::PlaceSpec;
 use crate::routes::RouteSpec;
 use crate::things::{Body, Holder, Origin};
@@ -43,18 +48,21 @@ impl WorldBuilder {
     }
 
     pub fn currency(&mut self, key: &str) -> Result<CurrencyId, SimError> {
+        self.world.room_for(Resource::Definitions)?;
         let id = CurrencyId(self.world.ids.take()?);
         self.world.ledger.add_currency(id, key)?;
         Ok(id)
     }
 
     pub fn mode(&mut self, spec: ModeSpec) -> Result<ModeId, SimError> {
+        self.world.room_for(Resource::Definitions)?;
         let id = ModeId(self.world.ids.take()?);
         self.world.catalog.add_mode(id, spec)?;
         Ok(id)
     }
 
     pub fn commodity(&mut self, spec: CommoditySpec) -> Result<CommodityId, SimError> {
+        self.world.room_for(Resource::Definitions)?;
         let id = CommodityId(self.world.ids.take()?);
         self.world.catalog.add_commodity(id, spec)?;
         Ok(id)
@@ -63,20 +71,30 @@ impl WorldBuilder {
     /// Designs named in a slot's accept-list must already be defined, so
     /// parts are defined before the things they fit into.
     pub fn design(&mut self, spec: DesignSpec) -> Result<DesignId, SimError> {
+        self.world.room_for(Resource::Definitions)?;
         let id = DesignId(self.world.ids.take()?);
         self.world.catalog.add_design(id, spec)?;
         Ok(id)
     }
 
+    /// Sets how large the world may be built and may later grow. Call it
+    /// first: the limits apply to everything added afterwards.
+    pub fn limits(&mut self, limits: Limits) {
+        self.world.set_limits(limits);
+    }
+
     pub fn actor(&mut self, spec: ActorSpec) -> Result<ActorId, SimError> {
+        self.world.room_for(Resource::Actors)?;
         self.world.add_actor(spec)
     }
 
     pub fn place(&mut self, spec: PlaceSpec) -> Result<PlaceId, SimError> {
+        self.world.room_for(Resource::Places)?;
         self.world.add_place(spec)
     }
 
     pub fn route(&mut self, spec: RouteSpec) -> Result<RouteId, SimError> {
+        self.world.room_for(Resource::Routes)?;
         self.world.add_route(spec)
     }
 
@@ -87,10 +105,12 @@ impl WorldBuilder {
         place: PlaceId,
         members: &[ThingId],
     ) -> Result<PartyId, SimError> {
+        self.world.room_for(Resource::Parties)?;
         self.world.form_party(owner, place, members)
     }
 
     pub fn deposit(&mut self, spec: DepositSpec) -> Result<DepositId, SimError> {
+        self.world.room_for(Resource::Deposits)?;
         self.world.add_deposit(spec)
     }
 
@@ -115,6 +135,7 @@ impl WorldBuilder {
             quantity,
             grade,
         };
+        self.world.room_for(Resource::Things)?;
         let added = self.world.put(owner, holder, Origin::Seeded, body)?;
         if !added.is_new {
             self.world.emit(EventKind::PileSeeded {
@@ -135,6 +156,7 @@ impl WorldBuilder {
         grade: Grade,
     ) -> Result<ThingId, SimError> {
         let body = Body::Serial { design, grade };
+        self.world.room_for(Resource::Things)?;
         Ok(self.world.put(owner, holder, Origin::Seeded, body)?.thing)
     }
 
@@ -146,6 +168,7 @@ impl WorldBuilder {
                 "nobody controls the deposit's place",
             ));
         };
+        self.world.room_for(Resource::BookedWakes)?;
         self.world.start_works(deposit, operator)
     }
 

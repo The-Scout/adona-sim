@@ -141,6 +141,18 @@ impl Catalog {
         self.commodities.values()
     }
 
+    /// How many definitions of every kind the catalog holds.
+    pub fn len(&self) -> usize {
+        self.commodities
+            .len()
+            .saturating_add(self.designs.len())
+            .saturating_add(self.modes.len())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     pub fn design(&self, id: DesignId) -> Result<&Design, SimError> {
         self.designs.get(&id).ok_or(SimError::UnknownDesign(id))
     }

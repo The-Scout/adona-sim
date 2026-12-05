@@ -8,6 +8,8 @@
 use crate::check::Violation;
 use crate::ids::*;
 use crate::ledger::Money;
+use crate::limits::Resource;
+use crate::time::SimTime;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SimError {
@@ -119,12 +121,23 @@ pub enum SimError {
     NotWorked(DepositId),
     /// Nothing is left in the ground.
     Exhausted(DepositId),
+    /// A limit was reached and the simulation stopped rather than grow or
+    /// run on past it. The world is intact and nothing is lost: deal with
+    /// the limit and carry on. See [`crate::limits`].
+    LimitReached {
+        what: Resource,
+        count: u64,
+        limit: u64,
+    },
     /// Time only runs forward; going back is done by restoring a snapshot.
     TimeRunsForward,
     /// Arithmetic on a quantity, amount or time left its range.
     Overflow,
     /// A snapshot could not be read back, or did not match its digest.
     BadSnapshot(String),
+    /// A rewind asked for a moment the store no longer reaches: nothing it
+    /// still holds was saved at or before then.
+    HistoryGone(SimTime),
     /// The world failed its own consistency check. Always a bug in the
     /// simulation, never a consequence of valid play.
     Broken(Vec<Violation>),
@@ -194,9 +207,17 @@ impl std::fmt::Display for SimError {
             AlreadyWorked(id) => write!(f, "{id} is already being worked"),
             NotWorked(id) => write!(f, "{id} is not being worked"),
             Exhausted(id) => write!(f, "{id} is exhausted"),
+            LimitReached { what, count, limit } => {
+                write!(f, "{}", what.stop_message(*count, *limit))
+            }
             TimeRunsForward => write!(f, "time cannot be advanced backwards"),
             Overflow => write!(f, "arithmetic overflow"),
             BadSnapshot(why) => write!(f, "bad snapshot: {why}"),
+            HistoryGone(at) => write!(
+                f,
+                "cannot go back to {at}: nothing saved that early is still kept. \
+                 Checkpoint more often, or let the store keep more"
+            ),
             Broken(violations) => {
                 write!(
                     f,

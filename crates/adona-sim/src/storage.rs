@@ -13,6 +13,7 @@
 
 use crate::command::{Command, Receipt};
 use crate::events::{Event, EventSink};
+use crate::limits::Resource;
 use crate::snapshot::Snapshot;
 use crate::time::SimTime;
 use crate::world::World;
@@ -86,17 +87,64 @@ pub trait SimStore {
     fn forget_after(&mut self, moment: Moment, events: u64) -> Result<(), Self::Error>;
 }
 
-/// A store that keeps everything in memory and so never touches a disk. It
-/// holds the whole event history, which suits tests and tools; a long-running
-/// game wants a backend that puts history somewhere cheaper.
-#[derive(Debug, Clone, Default)]
+/// How much history a [`MemoryStore`] holds on to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Keep {
+    /// The most recent events to keep. Older ones are let go.
+    pub events: usize,
+    /// The most recent commands to keep. A rewind replays commands from a
+    /// snapshot, so when older commands are let go the snapshots that
+    /// needed them go too. A session that takes checkpoints never gets
+    /// here: each checkpoint lets the commands before the oldest kept
+    /// snapshot go.
+    pub commands: usize,
+    /// The most memory, in bytes, to spend on snapshots. When a new one
+    /// takes the total past this, the oldest are let go, and with them the
+    /// ability to rewind to before the oldest one left.
+    pub snapshot_bytes: usize,
+}
+
+impl Default for Keep {
+    fn default() -> Keep {
+        Keep {
+            events: 250_000,
+            commands: 250_000,
+            snapshot_bytes: 1024 * 1024 * 1024,
+        }
+    }
+}
+
+/// A store that keeps everything in memory and so never touches a disk.
+///
+/// It is bounded: it keeps the most recent history up to what [`Keep`]
+/// allows and lets the oldest go, so a long session cannot grow it until
+/// the machine runs out of memory. A backend that should keep everything
+/// puts it somewhere cheaper than memory.
+#[derive(Debug, Clone)]
 pub struct MemoryStore {
     snapshots: Vec<Snapshot>,
     commands: Vec<LoggedCommand>,
     events: Vec<Event>,
+    keep: Keep,
+}
+
+impl Default for MemoryStore {
+    fn default() -> MemoryStore {
+        MemoryStore::keeping(Keep::default())
+    }
 }
 
 impl MemoryStore {
+    pub fn keeping(keep: Keep) -> MemoryStore {
+        MemoryStore {
+            snapshots: Vec::new(),
+            commands: Vec::new(),
+            events: Vec::new(),
+            keep,
+        }
+    }
+
     pub fn snapshots(&self) -> &[Snapshot] {
         &self.snapshots
     }
@@ -108,6 +156,12 @@ impl MemoryStore {
     pub fn events(&self) -> &[Event] {
         &self.events
     }
+
+    fn snapshot_bytes(&self) -> usize {
+        self.snapshots.iter().fold(0usize, |total, snapshot| {
+            total.saturating_add(snapshot.bytes.len())
+        })
+    }
 }
 
 impl SimStore for MemoryStore {
@@ -115,6 +169,17 @@ impl SimStore for MemoryStore {
 
     fn save_snapshot(&mut self, snapshot: Snapshot) -> Result<(), Self::Error> {
         self.snapshots.push(snapshot);
+        // The newest snapshot always stays, whatever its size: without it
+        // there would be nothing to come back to.
+        while self.snapshots.len() > 1 && self.snapshot_bytes() > self.keep.snapshot_bytes {
+            self.snapshots.remove(0);
+        }
+        // Commands from before the oldest snapshot can never be replayed
+        // again, so they go with it.
+        if let Some(oldest) = self.snapshots.first() {
+            let from = oldest.commands_applied;
+            self.commands.retain(|entry| entry.index >= from);
+        }
         Ok(())
     }
 
@@ -130,6 +195,19 @@ impl SimStore for MemoryStore {
 
     fn log_command(&mut self, entry: LoggedCommand) -> Result<(), Self::Error> {
         self.commands.push(entry);
+        let slack = self.keep.commands / 4;
+        if self.commands.len() > self.keep.commands.saturating_add(slack) {
+            // The subtraction cannot underflow: the length is over `keep`.
+            let excess = self.commands.len() - self.keep.commands;
+            if let Some(last_dropped) = excess.checked_sub(1).and_then(|i| self.commands.get(i)) {
+                // A snapshot is only good for rewinding while every command
+                // applied since it was taken is still here to replay.
+                let gone = last_dropped.index;
+                self.snapshots
+                    .retain(|snapshot| snapshot.commands_applied > gone);
+            }
+            self.commands.drain(..excess);
+        }
         Ok(())
     }
 
@@ -144,6 +222,14 @@ impl SimStore for MemoryStore {
 
     fn log_events(&mut self, mut events: Vec<Event>) -> Result<(), Self::Error> {
         self.events.append(&mut events);
+        // Trimming waits until a quarter over, so the cost of shifting the
+        // kept events down is paid once per many batches, not on each.
+        let slack = self.keep.events / 4;
+        if self.events.len() > self.keep.events.saturating_add(slack) {
+            // The subtraction cannot underflow: the length is over `keep`.
+            let excess = self.events.len() - self.keep.events;
+            self.events.drain(..excess);
+        }
         Ok(())
     }
 
@@ -212,6 +298,24 @@ impl<S: SimStore> EventSink for Forward<'_, S> {
         self.pending.push(event);
         if self.pending.len() >= EVENT_BATCH {
             self.send();
+        }
+    }
+}
+
+/// Advances to `until` however many calls that takes. A rewind has to
+/// finish to be of any use, so it works through the per-call budget in
+/// slices; how long that can take is bounded by the history since the
+/// snapshot it started from, which the host controls with checkpoints.
+/// Every other limit still stops it.
+fn catch_up(world: &mut World, until: SimTime) -> Result<(), SimError> {
+    loop {
+        match world.advance_to(until) {
+            Ok(_) => return Ok(()),
+            Err(SimError::LimitReached {
+                what: Resource::WakesPerAdvance,
+                ..
+            }) => continue,
+            Err(error) => return Err(error),
         }
     }
 }
@@ -298,10 +402,9 @@ impl<S: SimStore> Session<S> {
             .store
             .snapshot_before(moment)
             .map_err(SessionError::Store)?
-            .ok_or_else(|| {
-                SimError::BadSnapshot(format!("no snapshot at or before {}", moment.at))
-            })?;
-        let mut world = World::restore(&snapshot)?;
+            .ok_or(SimError::HistoryGone(moment.at))?;
+        // Limits belong to this machine, not to the saved world.
+        let mut world = World::restore_within(&snapshot, self.world.limits())?;
         let recorded = self
             .store
             .commands_from(world.commands_applied())
@@ -310,10 +413,12 @@ impl<S: SimStore> Session<S> {
             .iter()
             .take_while(|entry| entry.at <= moment.at && entry.index < moment.commands)
         {
-            world.advance_to(entry.at)?;
+            catch_up(&mut world, entry.at)?;
             world.apply(&entry.command)?;
+            // Replayed events are copies of ones the store already holds.
+            world.take_events();
         }
-        world.advance_to(moment.at)?;
+        catch_up(&mut world, moment.at)?;
         // The replay re-created events the store already holds.
         world.take_events();
         self.store

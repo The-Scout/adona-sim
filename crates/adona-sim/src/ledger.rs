@@ -88,6 +88,10 @@ impl Ledger {
         self.currencies.values()
     }
 
+    pub fn currency_count(&self) -> usize {
+        self.currencies.len()
+    }
+
     pub fn account(&self, id: AccountId) -> Result<&Account, SimError> {
         self.accounts.get(&id).ok_or(SimError::UnknownAccount(id))
     }

@@ -34,6 +34,7 @@ use crate::events::{Discard, Ending, Event, EventKind, EventSink, Reason};
 use crate::extraction::Deposit;
 use crate::ids::*;
 use crate::ledger::{Ledger, Money};
+use crate::limits::{Limits, Resource};
 use crate::parties::Party;
 use crate::places::{Place, PlaceSpec};
 use crate::routes::Route;
@@ -79,6 +80,10 @@ pub struct World {
     pub(crate) parties_on: BTreeMap<RouteId, BTreeSet<PartyId>>,
     pub(crate) things: Things,
     pub(crate) agenda: Agenda<Wake>,
+    /// How big and busy this world may get on this machine. Not part of
+    /// the state for the same reason as the outbox: see [`crate::limits`].
+    #[serde(skip)]
+    pub(crate) limits: Limits,
     /// Events not yet handed to a sink. Not part of the state: it is not
     /// saved and does not affect the digest.
     #[serde(skip)]
@@ -109,6 +114,7 @@ impl World {
             parties_on: BTreeMap::new(),
             things: Things::default(),
             agenda: Agenda::default(),
+            limits: Limits::default(),
             outbox: Vec::new(),
         }
     }
@@ -230,22 +236,44 @@ impl World {
     /// Runs the world forward to `until`, handing every event to `sink` as
     /// it happens. Returns how many wakes ran.
     ///
-    /// An error here means a process hit a state it should never be in. The
-    /// world may then be part-way through the stretch; the caller should
-    /// treat it as broken and restore a snapshot.
+    /// [`SimError::LimitReached`] means a safety limit stopped the run
+    /// early. The world is intact and stands at the last instant it
+    /// finished; call again to carry on (after raising the limit, unless it
+    /// was the per-call work budget, which simply starts afresh).
+    ///
+    /// Any other error means a process hit a state it should never be in.
+    /// The world may then be part-way through the stretch; the caller
+    /// should treat it as broken and restore a snapshot.
     pub fn advance(&mut self, until: SimTime, sink: &mut dyn EventSink) -> Result<u64, SimError> {
         if until < self.now {
             return Err(SimError::TimeRunsForward);
         }
         self.flush(sink);
         let mut ran: u64 = 0;
-        while let Some((key, wake)) = self.agenda.take_due(until) {
-            self.now = key.at;
-            self.run(key, wake)?;
-            // Flushing per wake keeps the outbox to one wake's worth of
-            // events however long the stretch being advanced is.
-            self.flush(sink);
-            ran = ran.saturating_add(1);
+        while let Some(instant) = self.agenda.next_at().filter(|at| *at <= until) {
+            // Limits are checked here, between instants, and never inside
+            // one. Stopping part-way through the wakes due at one moment
+            // would leave some of that moment done and some not, and a
+            // command given then would see a world no replay could rebuild.
+            // Wakes are always booked for later, so an instant holds a
+            // bounded amount of work.
+            self.within_limits()?;
+            let budget = self.limits.wakes_per_advance;
+            if ran >= budget {
+                return Err(SimError::LimitReached {
+                    what: Resource::WakesPerAdvance,
+                    count: ran,
+                    limit: budget,
+                });
+            }
+            while let Some((key, wake)) = self.agenda.take_due(instant) {
+                self.now = key.at;
+                self.run(key, wake)?;
+                // Flushing per wake keeps the outbox to one wake's worth
+                // of events however long the stretch being advanced is.
+                self.flush(sink);
+                ran = ran.saturating_add(1);
+            }
         }
         self.now = until;
         Ok(ran)

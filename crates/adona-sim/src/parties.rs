@@ -19,6 +19,7 @@ use crate::catalog::Speed;
 use crate::check::{Rule, Violation};
 use crate::events::EventKind;
 use crate::ids::*;
+use crate::limits::Resource;
 use crate::places::Position;
 use crate::routes::{distance_covered, travel_time, Distance, Step};
 use crate::things::{Body, Holder};
@@ -329,6 +330,17 @@ impl World {
         let Some(first) = steps.first() else {
             return Err(SimError::NothingToDo);
         };
+        let (count, limit) = (
+            u64::try_from(steps.len()).unwrap_or(u64::MAX),
+            self.limits.journey_steps,
+        );
+        if count > limit {
+            return Err(SimError::LimitReached {
+                what: Resource::JourneySteps,
+                count,
+                limit,
+            });
+        }
         let speeds = self.party_speeds(party)?;
 
         // Check the whole journey before changing anything.
