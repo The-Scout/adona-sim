@@ -5,17 +5,35 @@ remote exists.
 
 ## Open
 
-### Simulation behavior beyond ~day 100 is unverified
+### The new core does not have a war in it yet
 
-- **Long-run tick behavior (~100+ days) is unverified.** No test currently
-  runs the simulation for an extended number of ticks (existing tests run at
-  most tens of days). It's unconfirmed whether the tick phases (production,
-  convoys, civilian demand, faction AI, faction war, market matching,
-  population) remain well-behaved, performant, or bug-free over long runs —
-  e.g. unbounded growth in event log size, formations/factories accumulating
-  in ways that degrade the O(sites × formations) war-phase scan, population
-  or unrest drifting to a degenerate state, etc. Needs a dedicated long-run
-  soak test before this is trusted for real campaign lengths.
+`crates/adona-sim` is being rebuilt from the ground up (see the README for
+what is done). Until movement, industry, markets and war land there, the
+viewer and the demo run on `crates/adona-sim-legacy`.
+
+- Working a deposit costs nothing yet. Labour, wages and equipment arrive
+  with industry; until then extraction is limited only by the deposit's own
+  rate.
+- Snapshots are JSON. Fine for now, bulky for a very large world; the
+  format sits behind `World::snapshot` and can change without touching
+  anything else.
+
+### Legacy long-run behaviour
+
+A soak test (`crates/adona-sim-legacy/tests/soak.rs`) now runs a
+three-faction war economy for a thousand days and checks invariants,
+reproducibility and that record counts stay bounded. It found and fixed a
+slowdown that grew with the age of the world. What it also showed, and
+what the rebuild exists to fix:
+
+- Dead records and the whole event log stay in the running state, so cost
+  and snapshot size still grow with history.
+- Territory only changes hands through a battle, so forces standing on
+  empty ground never take it.
+- Money is created by taxation and nothing costs anything, so treasuries
+  and armies grow without limit.
+
+## Other known gaps in the legacy crate (not bugs, staged intentionally)
 
 ## Other known gaps (not bugs, staged intentionally)
 

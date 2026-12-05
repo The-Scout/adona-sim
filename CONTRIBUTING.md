@@ -9,37 +9,38 @@ how it's being built.
 - **Everything important is real.** This is the core design axiom of
   `adona-sim`: no fake inventories, no spawned units, no abstract "market
   level" standing in for actual goods. If you add a system, every item,
-  unit, or credit it touches needs an owner, a location, and (where
-  applicable) provenance. `World::check_invariants()` exists to catch
-  violations of this — new features should extend it, not work around it.
-- **Determinism matters.** Same seed + same ordered inputs must produce the
-  same [`World::state_digest`]. No floats in strategic state, no
-  non-deterministic iteration (hence `BTreeMap` everywhere instead of
-  `HashMap`), no system randomness outside the seeded RNG.
-- **The simulation core stays engine-agnostic.** `adona-sim` must not gain
-  a Bevy (or any engine) dependency. Engine/game-layer code belongs in a
-  separate crate (like `adona-game`) that consumes `adona-sim`, not the
-  other way around.
+  unit, or credit it touches needs an owner and a place, and money only
+  moves between accounts. `World::check()` proves this from the state
+  alone — new features extend it, never work around it.
+- **Determinism matters.** The same starting world plus the same commands
+  must produce the same `World::digest()`. No floats in the state, no
+  unordered iteration (hence `BTreeMap` everywhere instead of `HashMap`),
+  and no randomness except through `Dice`, which derives every roll from
+  the world's seed.
+- **Changes come in as commands.** Anything an actor does goes through
+  `World::apply`. A command either happens completely or is refused with
+  the world untouched.
+- **The simulation core stays engine-agnostic and setting-agnostic.**
+  `adona-sim` must not gain a Bevy (or any engine) dependency, and must not
+  hardcode names or numbers from any one game. Engine and game-layer code
+  belongs in a separate crate (like `adona-game`) that consumes it.
+- **New work goes in `crates/adona-sim`.** `crates/adona-sim-legacy` is
+  frozen and only shrinks.
 
 ## Before opening a PR
 
 1. `cargo test --workspace` — all tests should pass. If you add behavior,
-   add a test that would fail without it (this codebase leans heavily on
-   integration tests in `crates/adona-sim/tests/invariants.rs` that build a
-   real scenario and assert on real outcomes, not mocks).
-2. `cargo run --example demo -p adona-sim` and skim the output — a good
-   sanity check that nothing subtly broke the day-by-day narration.
-3. If you touched anything storage-related, note whether you tested it
-   against a real Postgres instance (`ADONA_TEST_PG_URL`) or only compiled it.
+   add a test that would fail without it. This codebase leans on
+   integration tests that build a real small world and assert on real
+   outcomes, not mocks (`crates/adona-sim/tests/core.rs`). Tests keep
+   everything in memory; please do not add ones that write files.
+2. `cargo clippy --workspace --all-targets` and `cargo fmt --check` should
+   both come back clean.
 
 ## Known gaps / good first areas
 
-See [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) — in particular, long-run (100+ day)
-tick verification is open and would be a genuinely useful contribution.
-Formation deployment AI now marches formations onto contested/enemy ground
-automatically, but only as a greedy single-hop rule; multi-hop pathfinding,
-retreat/refit orders, and coordinated multi-formation offensives are all
-still open.
+See [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) and the "Where the rebuild stands"
+section of the [README](README.md).
 
 ## License
 

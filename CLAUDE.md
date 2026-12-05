@@ -5,6 +5,25 @@ override the general instinct to take the fastest path to today's ticket
 when that path would hardcode something game-specific into generic engine
 code.
 
+## Where the code is during the rebuild
+
+The simulation core is being rebuilt. Until that is finished there are two
+generations in the workspace:
+
+- **`crates/adona-sim`** is the new core and the only place new simulation
+  work goes. Read its `lib.rs` and `world.rs` module docs first.
+- **`crates/adona-sim-legacy`** is the first-generation sim, frozen. Do not
+  add features to it. It is a behavioural reference, and each module is
+  deleted when the new core replaces it. `crates/adona-game` still runs on
+  it.
+
+Every rule below applies to the new core. Where a rule points at a file as
+its worked example, that file is in `crates/adona-sim-legacy` unless it
+says otherwise; the new core's own examples of the same patterns are
+`build.rs` (plain spec structs in, real ids out), `things.rs` (an index
+built so nothing rescans the world) and `ledger.rs` (checked arithmetic,
+validate before writing).
+
 ## Build everything modular, generic, and expandable
 
 Every system added to this repo should be designed to grow into both
@@ -52,7 +71,7 @@ not just the systems that happened to be built with it in mind.
 
 ### Worked example
 
-`crates/adona-sim/src/content.rs`'s `generate_tiered_material_chain` (added
+`crates/adona-sim-legacy/src/content.rs`'s `generate_tiered_material_chain` (added
 alongside this rule) is the pattern to match: it takes a `TieredChainSpec`
 (material name, tier names, quantities, durations — all caller-supplied,
 none defaulted to anything ADONA-specific) and returns a
@@ -63,7 +82,7 @@ in `assets/world_seed.json`, supplying Adona's actual 5 materials and its
 would ship a different JSON and a different tier count through the exact
 same function.
 
-`crates/adona-sim/src/balance.rs`'s `BalanceConfig` (added in the same pass
+`crates/adona-sim-legacy/src/balance.rs`'s `BalanceConfig` (added in the same pass
 that removed the `combat.rs`/`locations.rs`/`production.rs` hardcoded
 percentages it replaces) is the matching worked example for *numeric
 tuning* rather than *content generation*: combat power-per-kind, quality
@@ -147,8 +166,8 @@ generator:
   the operation in the same scope (not "checked earlier in a different
   function and trusted to still hold"). Raw `-`/`+`/`*` on `u64`/`i64`
   derived from world state is a bug waiting for the one input path that
-  doesn't go through the guard. `crates/adona-sim/src/combat.rs` and
-  `crates/adona-sim/src/actors.rs` are the reference examples to match.
+  doesn't go through the guard. `crates/adona-sim/src/ledger.rs` and
+  `crates/adona-sim/src/things.rs` are the reference examples to match.
 - **Never write a zero-effect record.** Don't create a zero-quantity lot,
   push an event for something that didn't actually change, or start a
   production job whose output is empty — every write should correspond to a
@@ -169,6 +188,14 @@ generator:
   together.
 
 ## Process notes
+
+- **Audit for disk wear before running anything.** Before running code or
+  tests, look at what the run will write (build output, logs, saves,
+  snapshots, temporary files) and cut or redirect what is not needed.
+  Compiling is fine. The simulation keeps its state in memory and writes
+  nothing unless a host asks for a checkpoint; tests never write files.
+  Keep it that way, and do not rebuild from scratch when an incremental
+  build will do.
 
 - **Verify by actually driving the simulation, not just checking it
   doesn't crash.** A GUI that launches without panicking is not evidence

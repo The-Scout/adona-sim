@@ -8,48 +8,54 @@ game engine, an art pipeline, or gameplay code to be useful on its own.
 
 ## What's here
 
-- **[`crates/adona-sim`](crates/adona-sim)** — the core simulation crate.
-  No Bevy dependency, no engine assumptions. Everything important (mines,
-  convoys, factories, markets, mechs, contracts) is a real, owned,
-  located, provenance-tracked object — never a fake number pretending to be
-  inventory. A hard invariant checker enforces this and every test proves it.
-- **[`crates/adona-sim-postgres`](crates/adona-sim-postgres)** — a
-  `SimStore` adapter backed by real PostgreSQL (snapshot + append-only
-  event-log tables). Verified against a live instance.
+The simulation core is being rebuilt on this branch. Both generations are
+in the workspace while that happens:
+
+- **[`crates/adona-sim`](crates/adona-sim)** — the new core. No Bevy
+  dependency, no engine assumptions, and no setting built in: every good,
+  design, actor and number comes from data. It keeps a small set of
+  promises and checks them constantly:
+  - every physical thing has exactly one owner and is in exactly one place,
+    with parts in slots and cargo in containers nesting properly;
+  - money only moves between accounts, so nothing is ever minted by
+    accident;
+  - the same starting world and the same commands give the same history on
+    any machine, which makes saves small and rewinding exact;
+  - time moves by an agenda of what is due rather than by sweeping the
+    whole world every day, so cost follows activity, not the age of the
+    world;
+  - nothing is written to disk unless the host asks for a checkpoint.
+- **[`crates/adona-sim-legacy`](crates/adona-sim-legacy)** — the
+  first-generation simulation, frozen. It still has the working economy,
+  markets, contracts and faction war, and stays as a reference until the
+  new core replaces each part. Its modules are deleted as that happens.
 - **[`crates/adona-game`](crates/adona-game)** — a small Bevy app that
-  renders a strategic observer view over the simulation: a map of sites,
-  convoys, and formations, plus panels for treasuries, territory,
-  contracts, and the event log. This is a debug/observer tool, not the
-  eventual cockpit/tactical combat game.
+  renders a strategic observer view over the (for now, legacy) simulation:
+  a map of sites, convoys, and formations, plus panels for treasuries,
+  territory, contracts, and the event log. This is a debug/observer tool,
+  not the eventual cockpit/tactical combat game.
 
-## Core capabilities
+Storage sits behind a small `SimStore` interface with an in-memory
+implementation included. A database backend is an adapter to write against
+that interface, not something the core depends on.
 
-1. **A turn-based economy with provenance tracking per item.** Every lot of
-   ore, every mech, every component traces back to where it actually came
-   from (a mine, a factory job, a seeded historical stock, an import) —
-   split, merge, trade, and salvage all preserve that lineage instead of
-   laundering it into an anonymous inventory count.
-2. **A factional war simulation** where factions compete to capture each
-   other's territory. Combat resolves from real assembled forces (never
-   spawned units), defenders get a mechanical home-ground edge, and
-   territory control changes hands on the outcome — automatically, every
-   tick, whenever hostile forces occupy the same ground. Formations also
-   march on their own: a formation stationed on ground its faction controls
-   automatically routes toward the nearest contested or enemy-held site and
-   fights on arrival — a first-cut greedy rule, not full pathfinding or
-   campaign-level coordination (see [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)).
-3. **A database-backed living economy** — currently PostgreSQL, with the
-   storage boundary (`SimStore`) designed so other backends (SQLite, etc.)
-   are a matter of writing an adapter, not restructuring the simulation —
-   where supply, demand, production capacity, and consumption drive prices
-   and scarcity instead of a fixed price list.
+## Where the rebuild stands
+
+Done in the new core: time and scheduling, the money ledger, things with
+owners and holders, deposits that are worked until they run out, commands,
+events, snapshots, rewinding, and the consistency checker.
+
+Still to move over from the legacy crate, roughly in this order: the map
+and movement, industry, markets, war, what each actor knows, faction
+decision-making, and contracts. Until then, the legacy crate is the one
+with a war in it.
 
 ## Getting started
 
 ```
-cargo test --workspace          # run the full test suite
-cargo run --example demo -p adona-sim   # headless day-by-day narration
-cargo run -p adona-game          # the Bevy strategic observer GUI
+cargo test --workspace                          # run the full test suite
+cargo run --example demo -p adona-sim-legacy    # headless day-by-day narration (legacy)
+cargo run -p adona-game                         # the Bevy strategic observer GUI (legacy)
 ```
 
 Known gaps and open questions are tracked in [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md)
