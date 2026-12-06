@@ -102,6 +102,63 @@ fn the_seven_start_as_the_setting_has_them() {
 }
 
 #[test]
+fn the_map_is_one_drawn_continent_held_in_the_middle() {
+    let scenario = Scenario::from_json(ADONA).expect("the scenario reads");
+    let map = scenario.map.as_ref().expect("the map is generated");
+    assert_eq!(map.shores().len(), 1);
+    let world = adona();
+
+    // About half the ground is somebody's when the world begins.
+    let places = world.places().count();
+    let held = world
+        .places()
+        .filter(|place| place.controller.is_some())
+        .count();
+    assert!(held * 5 >= places * 2 && held * 5 <= places * 3, "{held}");
+
+    // Every place can be reached from every other by road.
+    let first = world.places().next().expect("there are places").id;
+    let mut reached = std::collections::BTreeSet::from([first]);
+    let mut edge = vec![first];
+    while let Some(place) = edge.pop() {
+        for route in world.routes_at(place) {
+            let other = route.other_end(place).expect("the route ends here");
+            if reached.insert(other) {
+                edge.push(other);
+            }
+        }
+    }
+    assert_eq!(reached.len(), places);
+}
+
+#[test]
+fn the_company_starts_with_one_machine_and_money_and_no_ground() {
+    let world = adona();
+    let company = actor(&world, "company");
+    assert!(world
+        .actor(company)
+        .is_ok_and(|actor| actor.tags.contains("player")));
+    let owned: Vec<_> = world
+        .things()
+        .iter()
+        .filter(|thing| thing.owner == company)
+        .collect();
+    assert_eq!(owned.len(), 1);
+    assert!(world.funds(company).is_ok_and(|funds| funds.0 >= 1_000_000));
+    assert!(held_by(&world, company).is_empty());
+    assert_eq!(
+        world
+            .parties()
+            .filter(|party| party.owner == company)
+            .count(),
+        0
+    );
+    for other in world.actors() {
+        assert!(!world.at_war(company, other.id));
+    }
+}
+
+#[test]
 fn the_war_runs_itself_and_the_remnant_is_left_alone() {
     let mut world = adona();
     let supply = total_money(&world);
@@ -109,7 +166,7 @@ fn the_war_runs_itself_and_the_remnant_is_left_alone() {
     let its_ground = held_by(&world, remnant);
 
     let mut events: Vec<Event> = Vec::new();
-    world.advance(SimTime(540 * DAY), &mut events).unwrap();
+    world.advance(SimTime(720 * DAY), &mut events).unwrap();
     world.check().unwrap();
     // Nobody gave an order, and no money was made or lost.
     assert_eq!(world.inputs_applied(), 0);

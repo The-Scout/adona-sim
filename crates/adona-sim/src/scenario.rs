@@ -572,6 +572,22 @@ pub struct WaySheet {
     /// if not given.
     #[serde(default = "whole")]
     pub share: Share,
+    /// Which links it is laid along. Every link if not given.
+    #[serde(default)]
+    pub over: Over,
+}
+
+/// Which of a drawn map's links a way of travelling is laid along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Over {
+    /// Every link.
+    #[default]
+    Any,
+    /// Only the links that keep to the land.
+    Land,
+    /// Only the links that cross water.
+    Water,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -607,6 +623,10 @@ pub struct RealmSheet {
     /// The most sites it may hold, the seat included.
     #[serde(default)]
     pub most: Option<usize>,
+    /// How far from the shore of a drawn map its ground keeps, the seat
+    /// excepted. Without it the realm may run down to the sea.
+    #[serde(default)]
+    pub inland: Option<Distance>,
     /// The kind of site its seat is.
     pub seat: String,
     /// Kinds given, in this order, to the sites nearest the seat, so a
@@ -630,6 +650,11 @@ pub struct RealmSheet {
 #[serde(deny_unknown_fields)]
 pub struct MapSheet {
     pub layout: LayoutSpec,
+    /// The land, if it has been drawn: the shore of each landmass as its
+    /// corners in order round it. Sites are put only on land. With none
+    /// the whole map is land.
+    #[serde(default)]
+    pub land: Vec<Vec<Anchor>>,
     /// What the links are travelled by. The first should cover every
     /// link, or some sites may not be reachable.
     pub ways: Vec<WaySheet>,
@@ -639,6 +664,31 @@ pub struct MapSheet {
     /// they are bare ground.
     #[serde(default)]
     pub wilds: Vec<Dealt>,
+}
+
+impl MapSheet {
+    /// Where on the map, in metres, a point given in parts of it is.
+    pub fn point(&self, anchor: Anchor) -> Position {
+        let scale = |part: u16, of: u64| {
+            // A u64 times a u16 always fits in a u128, and a
+            // ten-thousandth part of it back in an i64 for any map the
+            // layout accepts.
+            let along = u128::from(of) * u128::from(part) / u128::from(STRAIGHT);
+            i64::try_from(along).unwrap_or(i64::MAX)
+        };
+        Position {
+            x: scale(anchor.x, self.layout.width),
+            y: scale(anchor.y, self.layout.height),
+        }
+    }
+
+    /// The drawn land in metres, as the layout takes it and as a host
+    /// needs it to draw the coast. The world itself keeps no coast: it
+    /// only matters to where the sites and links were put.
+    pub fn shores(&self) -> Vec<Vec<Position>> {
+        let shore = |corners: &Vec<Anchor>| corners.iter().map(|at| self.point(*at)).collect();
+        self.land.iter().map(shore).collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1381,7 +1431,8 @@ impl<'a> Loader<'a> {
 
     fn map(&mut self, map: &'a MapSheet) -> Result<(), ScenarioError> {
         let within = "the map";
-        let layout = self.builder.lay_out(&map.layout).within(within)?;
+        let land = map.shores();
+        let layout = self.builder.lay_out_on(&map.layout, &land).within(within)?;
         let variant = map.layout.variant;
 
         // Seats: first the realms that say where they want to be, then
@@ -1390,17 +1441,7 @@ impl<'a> Loader<'a> {
         let mut taken: BTreeSet<usize> = BTreeSet::new();
         for (number, realm) in map.realms.iter().enumerate() {
             let Some(anchor) = realm.anchor else { continue };
-            let scale = |part: u16, of: u64| {
-                // A u64 times a u16 always fits in a u128, and a
-                // ten-thousandth part of it back in an i64 for any map
-                // the layout accepts.
-                let along = u128::from(of) * u128::from(part) / u128::from(STRAIGHT);
-                i64::try_from(along).unwrap_or(i64::MAX)
-            };
-            let point = Position {
-                x: scale(anchor.x, map.layout.width),
-                y: scale(anchor.y, map.layout.height),
-            };
+            let point = map.point(anchor);
             let site = layout.nearest_free(point, &taken);
             let site = site.ok_or_else(|| invalid("there are more realms than sites", within))?;
             taken.insert(site);
@@ -1419,6 +1460,7 @@ impl<'a> Loader<'a> {
                 site,
                 reach: realm.reach,
                 most: realm.most,
+                inland: realm.inland,
             });
         }
         let regions = layout.regions(&chosen);
@@ -1472,6 +1514,14 @@ impl<'a> Loader<'a> {
             }
             let dice = self.builder.world().dice();
             for (index, link) in layout.links().iter().enumerate() {
+                let laid = match way.over {
+                    Over::Any => true,
+                    Over::Land => !link.by_water,
+                    Over::Water => link.by_water,
+                };
+                if !laid {
+                    continue;
+                }
                 let keys = [variant, number as u64, index as u64];
                 let (wanted, all) = (u64::from(way.share.0), u64::from(Share::ALL.0));
                 if !dice.chance("scenario.way", &keys, wanted, all) {

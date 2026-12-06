@@ -275,6 +275,7 @@ fn seats_spread_out_take_the_ground_nearest_to_them() {
             site: *site,
             reach: None,
             most: None,
+            inland: None,
         })
         .collect();
     let regions = map.regions(&seats);
@@ -321,6 +322,7 @@ fn reach_and_a_cap_leave_ground_unclaimed() {
             reach: Some(Distance(150 * KM)),
             // The first seat may hold only six sites however near more are.
             most: (number == 0).then_some(6),
+            inland: None,
         })
         .collect();
     let regions = map.regions(&seats);
@@ -336,4 +338,147 @@ fn reach_and_a_cap_leave_ground_unclaimed() {
     }
     let claimed: usize = (0..4).map(|seat| regions.sites_of(seat).len()).sum();
     assert_eq!(claimed + regions.unclaimed().len(), map.sites().len());
+}
+
+fn at(x: u64, y: u64) -> Position {
+    Position {
+        x: (x * KM) as i64,
+        y: (y * KM) as i64,
+    }
+}
+
+/// A box of land from one corner to the opposite one, in kilometres.
+fn block(left: u64, top: u64, right: u64, bottom: u64) -> Vec<Position> {
+    vec![
+        at(left, top),
+        at(right, top),
+        at(right, bottom),
+        at(left, bottom),
+    ]
+}
+
+/// Sixty sites on the country's map, which is plenty of room on half of
+/// it or less.
+fn sparse() -> LayoutSpec {
+    LayoutSpec {
+        sites: 60,
+        tries: 400,
+        ..country(Share(6_000))
+    }
+}
+
+#[test]
+fn with_no_land_drawn_the_whole_map_is_land() {
+    let spec = country(Share(5_000));
+    let drawn = builder(11).lay_out_on(&spec, &[]).expect("the map fits");
+    assert_eq!(drawn, lay_out(11, &spec));
+    assert!(drawn.links().iter().all(|link| !link.by_water));
+}
+
+#[test]
+fn sites_fall_only_on_drawn_land_and_islands_are_joined_by_water_once() {
+    // Two islands with 400 km of sea between them.
+    let land = [block(0, 0, 300, 800), block(700, 0, 1_000, 800)];
+    for seed in 0..10 {
+        let map = builder(seed)
+            .lay_out_on(&sparse(), &land)
+            .expect("the islands have room");
+        let west = |site: usize| map.sites()[site].x < (300 * KM) as i64;
+        for site in map.sites() {
+            let x = site.x as u64;
+            assert!(x < 300 * KM || x > 700 * KM, "a site is in the sea");
+        }
+        // Each island is joined up by land, and one crossing joins the
+        // two: any more would not be needed.
+        let crossings: Vec<_> = map.links().iter().filter(|link| link.by_water).collect();
+        assert_eq!(crossings.len(), 1, "seed {seed}");
+        for link in map.links() {
+            assert_eq!(link.by_water, west(link.a) != west(link.b));
+        }
+        let reached = map.distances(&[0]);
+        assert!(reached.iter().all(Option::is_some));
+    }
+}
+
+#[test]
+fn links_go_round_a_bay_and_not_across_it() {
+    // Land in the shape of a U: a bay 400 km wide cut 600 km into it
+    // from the top.
+    let land = [vec![
+        at(0, 0),
+        at(300, 0),
+        at(300, 600),
+        at(700, 600),
+        at(700, 0),
+        at(1_000, 0),
+        at(1_000, 800),
+        at(0, 800),
+    ]];
+    let in_bay =
+        |x: i64, y: i64| x > (300 * KM) as i64 && x < (700 * KM) as i64 && y < (600 * KM) as i64;
+    for seed in 0..10 {
+        let map = builder(seed)
+            .lay_out_on(&sparse(), &land)
+            .expect("the land has room");
+        for site in map.sites() {
+            assert!(!in_bay(site.x, site.y), "a site is in the bay");
+        }
+        for link in map.links() {
+            assert!(!link.by_water, "the land joins up without a crossing");
+            let (a, b) = (map.sites()[link.a], map.sites()[link.b]);
+            // No point along the link is in the bay.
+            for step in 1..32 {
+                let x = a.x + (b.x - a.x) * step / 32;
+                let y = a.y + (b.y - a.y) * step / 32;
+                assert!(!in_bay(x, y), "seed {seed}: a link crosses the bay");
+            }
+        }
+        let reached = map.distances(&[0]);
+        assert!(reached.iter().all(Option::is_some));
+    }
+}
+
+#[test]
+fn a_shore_that_is_not_an_outline_is_refused() {
+    let line = [vec![at(0, 0), at(500, 500)]];
+    let refused = builder(1).lay_out_on(&sparse(), &line);
+    assert!(matches!(refused, Err(SimError::InvalidDefinition(_))));
+}
+
+#[test]
+fn a_seat_that_keeps_inland_leaves_the_shore_to_others() {
+    let land = [block(100, 100, 900, 700)];
+    let map = builder(3)
+        .lay_out_on(&sparse(), &land)
+        .expect("the land has room");
+    // The corners of the land are 100 km in from the corners of the map.
+    for site in 0..map.sites().len() {
+        let at = map.sites()[site];
+        let (x, y) = (at.x as u64 / KM, at.y as u64 / KM);
+        let nearest = (x - 100).min(900 - x).min(y - 100).min(700 - y);
+        let far = map.from_shore(site).expect("the land is drawn");
+        assert!(far.0 / KM == nearest || far.0 / KM + 1 == nearest);
+    }
+    let middle = map.nearest(at(500, 400)).expect("there are sites");
+    let seat = |inland| Seat {
+        site: middle,
+        reach: None,
+        most: None,
+        inland,
+    };
+    let all = map.regions(&[seat(None)]);
+    assert!(all.unclaimed().is_empty());
+    let inner = map.regions(&[seat(Some(Distance(120 * KM)))]);
+    assert!(!inner.unclaimed().is_empty());
+    for site in inner.sites_of(0) {
+        let far = map.from_shore(site).expect("the land is drawn");
+        assert!(site == middle || far >= Distance(120 * KM));
+    }
+    for site in inner.unclaimed() {
+        // Left out for being near the shore, or for having no way to
+        // the seat that keeps clear of it.
+        let far = map.from_shore(site).expect("the land is drawn");
+        let cut_off = map.beside(site).all(|(other, _)| inner.of[other].is_none());
+        assert!(far < Distance(120 * KM) || cut_off);
+    }
 }

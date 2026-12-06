@@ -11,9 +11,15 @@
 //! the map and nothing else:
 //!
 //! - **Sites** are scattered so that no two are closer than a set spacing.
+//!   A map may be given its land as drawn outlines, and then sites fall
+//!   only inside them.
 //! - **Links** always join every site to every other, by the shortest
 //!   set of links that can, and then add as many of the remaining
-//!   short-cuts as the scenario asks for. No two links ever cross.
+//!   short-cuts as the scenario asks for. On a map that is all land no
+//!   two links ever cross. On a drawn map a link keeps to the land
+//!   wherever the land can join the sites by itself, and the few that
+//!   have to leave it, to reach an island or pass a strait too narrow
+//!   for a site, are marked as being by water.
 //! - **Regions** divide the sites among a number of seats by distance
 //!   along the links, so each seat gets the ground nearest to it, in one
 //!   piece. A seat's reach can be capped, which leaves the ground between
@@ -71,6 +77,11 @@ pub struct Link {
     /// The straight-line distance between them, rounded up to the metre.
     /// A road or a sea lane along the link is at least this long.
     pub length: Distance,
+    /// True if the straight line between them leaves the land of a drawn
+    /// map. There are only as many of these as it takes to join up what
+    /// the land alone leaves apart.
+    #[serde(default)]
+    pub by_water: bool,
 }
 
 /// A seat that ground is divided among: a site, and how far its region
@@ -86,6 +97,12 @@ pub struct Seat {
     /// `None` means no cap.
     #[serde(default)]
     pub most: Option<usize>,
+    /// How far from the shore of a drawn map a site must be to belong to
+    /// this seat, the seat's own site excepted. `None` means the region
+    /// may run down to the sea. On a map with no land drawn there is no
+    /// shore and this does nothing.
+    #[serde(default)]
+    pub inland: Option<Distance>,
 }
 
 /// The ground divided among seats.
@@ -130,6 +147,9 @@ pub struct Layout {
     /// For each site, the sites it is linked to and how far each is.
     /// Built once so that finding a way never searches the list of links.
     beside: Vec<Vec<(usize, u64)>>,
+    /// For each site, how far it is from the nearest shore. Empty on a
+    /// map with no land drawn.
+    from_shore: Vec<Distance>,
 }
 
 /// A point with whole, non-negative coordinates, as the generator works
@@ -238,8 +258,143 @@ impl Groups {
     }
 }
 
-fn scatter(dice: Dice, spec: &LayoutSpec) -> Result<Vec<Point>, SimError> {
+/// A corner of a shore or a site, widened so that the products below
+/// cannot overflow: every coordinate is at most WIDEST, so a difference
+/// is below 2^61 and a product of two below 2^122.
+type Wide = (i128, i128);
+
+fn wide(point: Point) -> Wide {
+    (i128::from(point.0), i128::from(point.1))
+}
+
+fn corner(position: Position) -> Wide {
+    (i128::from(position.x), i128::from(position.y))
+}
+
+/// Which way the path from `a` through `b` to `c` turns: positive one
+/// way, negative the other, zero if the three are in line.
+fn turn(a: Wide, b: Wide, c: Wide) -> i128 {
+    (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
+}
+
+/// For three points in line: whether `c` lies within the stretch from
+/// `a` to `b`.
+fn along(a: Wide, b: Wide, c: Wide) -> bool {
+    a.0.min(b.0) <= c.0 && c.0 <= a.0.max(b.0) && a.1.min(b.1) <= c.1 && c.1 <= a.1.max(b.1)
+}
+
+/// True if the line from `a` to `b` and the line from `c` to `d` have
+/// any point in common. Touching counts, so a link that only grazes a
+/// headland is still taken to leave the land.
+fn meet(a: Wide, b: Wide, c: Wide, d: Wide) -> bool {
+    let (ta, tb) = (turn(c, d, a), turn(c, d, b));
+    let (tc, td) = (turn(a, b, c), turn(a, b, d));
+    let apart = |one: i128, other: i128| (one > 0 && other < 0) || (one < 0 && other > 0);
+    if apart(ta, tb) && apart(tc, td) {
+        return true;
+    }
+    (ta == 0 && along(c, d, a))
+        || (tb == 0 && along(c, d, b))
+        || (tc == 0 && along(a, b, c))
+        || (td == 0 && along(a, b, d))
+}
+
+/// True if `point` is inside the closed outline `shore`: a line drawn
+/// from the point to the edge of the map crosses the outline an odd
+/// number of times.
+fn inside(shore: &[Position], point: Point) -> bool {
+    let (x, y) = wide(point);
+    let mut within = false;
+    let Some(last) = shore.last() else {
+        return false;
+    };
+    let mut from = corner(*last);
+    for position in shore {
+        let to = corner(*position);
+        if (from.1 > y) != (to.1 > y) {
+            // Is the point short of where this edge passes its height?
+            // Compared without dividing, so nothing is rounded.
+            let reached = (x - from.0) * (to.1 - from.1);
+            let needed = (to.0 - from.0) * (y - from.1);
+            let short = if to.1 > from.1 {
+                reached < needed
+            } else {
+                reached > needed
+            };
+            if short {
+                within = !within;
+            }
+        }
+        from = to;
+    }
+    within
+}
+
+/// Which of the outlines a point is inside, the first if several
+/// overlap. `None` for a point in the water.
+fn landmass(land: &[Vec<Position>], point: Point) -> Option<usize> {
+    land.iter().position(|shore| inside(shore, point))
+}
+
+/// True if the straight line between two points meets any shore.
+fn leaves_land(land: &[Vec<Position>], a: Point, b: Point) -> bool {
+    let (a, b) = (wide(a), wide(b));
+    land.iter().any(|shore| {
+        let Some(last) = shore.last() else {
+            return false;
+        };
+        let mut from = corner(*last);
+        shore.iter().any(|position| {
+            let to = corner(*position);
+            let met = meet(a, b, from, to);
+            from = to;
+            met
+        })
+    })
+}
+
+/// How far a point is from the nearest shore, rounded down to the metre.
+fn to_shore(land: &[Vec<Position>], point: Point) -> Distance {
+    let at = wide(point);
+    let mut least: Option<u128> = None;
+    for shore in land {
+        let Some(last) = shore.last() else { continue };
+        let mut from = corner(*last);
+        for position in shore {
+            let to = corner(*position);
+            let (ex, ey) = (to.0 - from.0, to.1 - from.1);
+            let (px, py) = (at.0 - from.0, at.1 - from.1);
+            // How far along the edge the point comes level with it,
+            // measured against the edge's own length squared.
+            let level = px * ex + py * ey;
+            let length_squared = ex * ex + ey * ey;
+            let squared = |x: i128, y: i128| (x * x + y * y).unsigned_abs();
+            let far = if level <= 0 || length_squared == 0 {
+                squared(px, py).isqrt()
+            } else if level >= length_squared {
+                squared(at.0 - to.0, at.1 - to.1).isqrt()
+            } else {
+                // Level with the middle of the edge: the area of the
+                // parallelogram the two make, over the edge's length.
+                let area = (ex * py - ey * px).unsigned_abs();
+                area / length_squared.unsigned_abs().isqrt().max(1)
+            };
+            least = Some(least.map_or(far, |nearest| nearest.min(far)));
+            from = to;
+        }
+    }
+    Distance(u64::try_from(least.unwrap_or(0)).unwrap_or(u64::MAX))
+}
+
+/// The sites, and for each the landmass it is on. With no land drawn
+/// every site is on the one landmass the whole map is.
+fn scatter(
+    dice: Dice,
+    spec: &LayoutSpec,
+    land: &[Vec<Position>],
+) -> Result<(Vec<Point>, Vec<usize>), SimError> {
     let mut points: Vec<Point> = Vec::new();
+    let mut homes: Vec<usize> = Vec::new();
     let mut grid = Grid::new(spec.spacing);
     let apart = u128::from(spec.spacing) * u128::from(spec.spacing);
     for site in 0..u64::from(spec.sites) {
@@ -250,21 +405,28 @@ fn scatter(dice: Dice, spec: &LayoutSpec) -> Result<Vec<Point>, SimError> {
                 dice.below("layout.x", &keys, spec.width),
                 dice.below("layout.y", &keys, spec.height),
             );
+            let home = if land.is_empty() {
+                Some(0)
+            } else {
+                landmass(land, point)
+            };
+            let Some(home) = home else { continue };
             let crowded = grid
                 .around(point)
                 .any(|other| squared_distance(points[other], point) < apart);
             if !crowded {
-                placed = Some(point);
+                placed = Some((point, home));
                 break;
             }
         }
-        let point = placed.ok_or(SimError::InvalidDefinition(
+        let (point, home) = placed.ok_or(SimError::InvalidDefinition(
             "the map has no room for this many sites this far apart",
         ))?;
         grid.insert(points.len(), point);
         points.push(point);
+        homes.push(home);
     }
-    Ok(points)
+    Ok((points, homes))
 }
 
 /// True if any third site lies on or inside the circle that has the line
@@ -287,11 +449,21 @@ fn overlooked(points: &[Point], grid: &Grid, a: usize, b: usize, squared: u128) 
 
 /// Works out the links: the shortest set that joins every site, plus the
 /// share of the remaining uncrossed short-cuts the spec asks for.
-fn join_up(dice: Dice, spec: &LayoutSpec, points: &[Point]) -> Vec<Link> {
+fn join_up(
+    dice: Dice,
+    spec: &LayoutSpec,
+    points: &[Point],
+    homes: &[usize],
+    land: &[Vec<Position>],
+) -> Vec<Link> {
     let mut links: Vec<Link> = Vec::new();
     if points.len() < 2 {
         return links;
     }
+    // Links that keep to the land cannot do more than join each landmass
+    // to itself, so that is all that is waited for before the water is
+    // crossed.
+    let landmasses = homes.iter().collect::<BTreeSet<_>>().len().max(1);
     // Look for neighbours within a reach that starts small and doubles
     // until the sites all join up. On an evenly scattered map that takes
     // a round or two and looks at a handful of neighbours per site; only
@@ -304,13 +476,21 @@ fn join_up(dice: Dice, spec: &LayoutSpec, points: &[Point]) -> Vec<Link> {
         }
         let within = u128::from(reach) * u128::from(reach);
         let mut pairs: Vec<(u128, usize, usize)> = Vec::new();
+        let mut over_water: Vec<(u128, usize, usize)> = Vec::new();
         for (a, point) in points.iter().enumerate() {
             for b in grid.around(*point) {
                 if b <= a {
                     continue;
                 }
                 let squared = squared_distance(*point, points[b]);
-                if squared <= within {
+                if squared > within {
+                    continue;
+                }
+                let wet = !land.is_empty()
+                    && (homes[a] != homes[b] || leaves_land(land, *point, points[b]));
+                if wet {
+                    over_water.push((squared, a, b));
+                } else {
                     pairs.push((squared, a, b));
                 }
             }
@@ -318,6 +498,7 @@ fn join_up(dice: Dice, spec: &LayoutSpec, points: &[Point]) -> Vec<Link> {
         // Shortest first, and by site number among equals, so the choice
         // of links never depends on the order the grid gave them in.
         pairs.sort_unstable();
+        over_water.sort_unstable();
 
         let mut groups = Groups::new(points.len());
         let mut spare: Vec<(u128, usize, usize)> = Vec::new();
@@ -328,6 +509,7 @@ fn join_up(dice: Dice, spec: &LayoutSpec, points: &[Point]) -> Vec<Link> {
                     a,
                     b,
                     length: Distance(root_up(squared)),
+                    by_water: false,
                 });
             } else {
                 spare.push((squared, a, b));
@@ -337,6 +519,22 @@ fn join_up(dice: Dice, spec: &LayoutSpec, points: &[Point]) -> Vec<Link> {
         // the sites cannot fail to be joined; the test is there so that
         // the loop is seen to end.
         let whole_map = reach >= spec.width.max(spec.height).saturating_mul(2);
+        if groups.count > landmasses && !whole_map {
+            reach = reach.saturating_mul(2);
+            continue;
+        }
+        // What the land leaves apart is joined across the water, by the
+        // shortest crossings and no more of them than it takes.
+        for (squared, a, b) in over_water {
+            if groups.join(a, b) {
+                links.push(Link {
+                    a,
+                    b,
+                    length: Distance(root_up(squared)),
+                    by_water: true,
+                });
+            }
+        }
         if groups.count > 1 && !whole_map {
             reach = reach.saturating_mul(2);
             continue;
@@ -355,6 +553,7 @@ fn join_up(dice: Dice, spec: &LayoutSpec, points: &[Point]) -> Vec<Link> {
                     a,
                     b,
                     length: Distance(root_up(squared)),
+                    by_water: false,
                 });
             }
         }
@@ -364,7 +563,7 @@ fn join_up(dice: Dice, spec: &LayoutSpec, points: &[Point]) -> Vec<Link> {
 }
 
 impl Layout {
-    fn generate(dice: Dice, spec: &LayoutSpec) -> Result<Layout, SimError> {
+    fn generate(dice: Dice, spec: &LayoutSpec, land: &[Vec<Position>]) -> Result<Layout, SimError> {
         if spec.width == 0 || spec.height == 0 {
             return Err(SimError::InvalidDefinition("a map needs a size"));
         }
@@ -381,13 +580,29 @@ impl Layout {
                 "a share cannot be more than the whole",
             ));
         }
-        let points = scatter(dice, spec)?;
-        let links = join_up(dice, spec, &points);
+        for shore in land {
+            // WIDEST is far inside an i64.
+            let most = i64::try_from(WIDEST).unwrap_or(i64::MAX);
+            let on_map = |at: &Position| (0..=most).contains(&at.x) && (0..=most).contains(&at.y);
+            if shore.len() < 3 || !shore.iter().all(on_map) {
+                return Err(SimError::InvalidDefinition(
+                    "a shore needs at least three corners, none of them off the map",
+                ));
+            }
+        }
+        let (points, homes) = scatter(dice, spec, land)?;
+        let links = join_up(dice, spec, &points, &homes, land);
         let mut beside: Vec<Vec<(usize, u64)>> = vec![Vec::new(); points.len()];
         for link in &links {
             beside[link.a].push((link.b, link.length.0));
             beside[link.b].push((link.a, link.length.0));
         }
+        let from_shore = if land.is_empty() {
+            Vec::new()
+        } else {
+            let far = |point: &Point| to_shore(land, *point);
+            points.iter().map(far).collect()
+        };
         let sites = points
             .into_iter()
             .map(|(x, y)| {
@@ -402,6 +617,7 @@ impl Layout {
             sites,
             links,
             beside,
+            from_shore,
         })
     }
 
@@ -413,6 +629,12 @@ impl Layout {
     /// Every link, each once, in order of the sites it joins.
     pub fn links(&self) -> &[Link] {
         &self.links
+    }
+
+    /// How far a site is from the nearest shore. `None` on a map with no
+    /// land drawn, and for a site that is not on the map.
+    pub fn from_shore(&self, site: usize) -> Option<Distance> {
+        self.from_shore.get(site).copied()
     }
 
     /// The sites linked to `site` and how far each is.
@@ -538,7 +760,11 @@ impl Layout {
             for (other, length) in &self.beside[site] {
                 let onward = far.saturating_add(*length);
                 let in_reach = seat.reach.is_none_or(|reach| onward <= reach.0);
-                if of[*other].is_none() && in_reach {
+                let dry_enough = match (seat.inland, self.from_shore.get(*other)) {
+                    (Some(inland), Some(shore)) => *shore >= inland,
+                    _ => true,
+                };
+                if of[*other].is_none() && in_reach && dry_enough {
                     due.push(Reverse((onward, number, *other)));
                 }
             }
@@ -556,6 +782,19 @@ impl WorldBuilder {
     /// refused before any work is done, so a mistyped number in a data
     /// file cannot fill the machine's memory.
     pub fn lay_out(&self, spec: &LayoutSpec) -> Result<Layout, SimError> {
+        self.lay_out_on(spec, &[])
+    }
+
+    /// As [`WorldBuilder::lay_out`], on land that has been drawn. Each
+    /// outline in `land` is the shore of one landmass, as its corners in
+    /// order round it, either way. Sites fall only inside an outline, and
+    /// with none given the whole map is land. An outline says where land
+    /// is and nothing about what the land is like.
+    pub fn lay_out_on(
+        &self,
+        spec: &LayoutSpec,
+        land: &[Vec<Position>],
+    ) -> Result<Layout, SimError> {
         let world = self.world();
         let limit = world.limits().of(Resource::Places);
         let count = world
@@ -568,6 +807,6 @@ impl WorldBuilder {
                 limit,
             });
         }
-        Layout::generate(world.dice(), spec)
+        Layout::generate(world.dice(), spec, land)
     }
 }
