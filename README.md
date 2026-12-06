@@ -245,6 +245,16 @@ an order. By the end of the first year one league is down to a single
 place, and the other two face each other for the nine years after that
 without either thinking it can win anywhere.
 
+An actor can also keep the peace by being dangerous to break it with. It
+says ahead of time what done to it makes it hostile to whoever did it:
+being made war on, having a party told to hold its ground, or having a
+party over a set strength come to a place it controls. And it says how
+long that lasts. Until then it is at war with nobody, so its marshal has
+nobody to march on and it takes no part in its neighbours' wars. Once
+crossed, it is at war with whoever crossed it and its marshal sends all
+it can spare at them. A grudge that has an end ends by itself, though not
+while the other still stands on its ground.
+
 Still to move over from the legacy crate: contracts. A marshal is the
 hands and not the head: it carries out standing orders, and nothing yet
 changes those orders, makes peace, decides what to build, or sets up a

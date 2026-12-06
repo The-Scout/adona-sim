@@ -54,6 +54,9 @@ moment it stops being true, so knowing costs nothing while watching), `marshals.
 that decides from what its actor knows and never from the world as it
 is, looks again once it is where it can see, and builds what every
 place of one review needs to ask once and shares it),
+`tempers.rs` (a choice an actor makes ahead of time, looked up only by
+the mechanic that does the thing it is about and carried out through
+what the actor could have ordered by hand, so nothing watches for it),
 `rulings.rs` (a second door for what a
 host played out itself: kept apart from commands because it is nobody's
 decision, held to what is really there, carried out by the same code

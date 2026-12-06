@@ -13,11 +13,15 @@
 //! Being at war is what lets one actor take another's ground by holding
 //! it (see [`crate::holding`]). It does not by itself stop the two
 //! trading or sharing a road.
+//!
+//! An actor can also say ahead of time what makes it hostile, and leave
+//! it at that: see [`crate::tempers`].
 
 use crate::check::{Rule, Violation};
 use crate::events::EventKind;
 use crate::ids::*;
 use crate::limits::Resource;
+use crate::tempers::Provocation;
 use crate::world::World;
 use crate::SimError;
 use std::collections::BTreeSet;
@@ -48,6 +52,22 @@ impl World {
         toward: ActorId,
         hostile: bool,
     ) -> Result<(), SimError> {
+        if hostile && !self.is_hostile(actor, toward) {
+            self.room_for(Resource::Hostilities)?;
+        }
+        self.stand(actor, toward, hostile)
+    }
+
+    /// [`set_stance`](World::set_stance) without asking whether there is
+    /// room for one more hostility: for one that comes about while the
+    /// world is running, which like anything a wake adds is counted
+    /// between instants (see [`crate::limits`]).
+    pub(crate) fn stand(
+        &mut self,
+        actor: ActorId,
+        toward: ActorId,
+        hostile: bool,
+    ) -> Result<(), SimError> {
         self.actor(actor)?;
         self.actor(toward)?;
         if actor == toward {
@@ -58,10 +78,12 @@ impl World {
             if self.is_hostile(actor, toward) {
                 return Err(SimError::NothingToDo);
             }
-            self.room_for(Resource::Hostilities)?;
             self.hostile.insert((actor, toward));
         } else if !self.hostile.remove(&(actor, toward)) {
             return Err(SimError::NothingToDo);
+        } else {
+            // Peace of its own choosing ends a grudge too.
+            self.drop_grudge(actor, toward);
         }
         self.emit(EventKind::StanceSet {
             actor,
@@ -70,7 +92,7 @@ impl World {
         });
         let at_war = self.at_war(actor, toward);
         if at_war == was_at_war {
-            return Ok(());
+            return self.resented(actor, toward, hostile);
         }
         self.emit(if at_war {
             EventKind::WarBegan {
@@ -94,6 +116,16 @@ impl World {
             .collect();
         for place in places {
             self.reckon(place)?;
+        }
+        self.resented(actor, toward, hostile)
+    }
+
+    /// Being made hostile to is something the other may mind (see
+    /// [`crate::tempers`]). Asked last, when the stance and all that
+    /// follows from it are settled.
+    fn resented(&mut self, actor: ActorId, toward: ActorId, hostile: bool) -> Result<(), SimError> {
+        if hostile {
+            self.provoke(toward, actor, Provocation::War)?;
         }
         Ok(())
     }

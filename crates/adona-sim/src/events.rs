@@ -21,6 +21,7 @@ use crate::places::Taxes;
 use crate::rounds::RoundEnd;
 use crate::routes::Distance;
 use crate::stewards::Duty;
+use crate::tempers::{Provocation, Temper};
 use crate::things::{Holder, Thing};
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
@@ -230,6 +231,18 @@ pub enum EventKind {
         steward: StewardId,
         facility: ThingId,
         why: Shortage,
+    },
+    /// An actor was given a temper, a different one, or none.
+    TemperSet {
+        actor: ActorId,
+        temper: Option<Temper>,
+    },
+    /// Something `by` did made `actor` hostile to it, as its temper said
+    /// it would. The stance and any war follow as events of their own.
+    Provoked {
+        actor: ActorId,
+        by: ActorId,
+        why: Provocation,
     },
     /// An actor became hostile to another, or stopped being so.
     StanceSet {

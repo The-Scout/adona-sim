@@ -32,6 +32,7 @@ use crate::rounds::Stop;
 use crate::routes::RouteSpec;
 use crate::rules::Rules;
 use crate::stewards::Duty;
+use crate::tempers::Temper;
 use crate::things::{Body, Holder, Origin};
 use crate::time::{Calendar, Span};
 use crate::world::World;
@@ -251,6 +252,13 @@ impl WorldBuilder {
     /// the start.
     pub fn marshal(&mut self, actor: ActorId, every: Span, orders: Orders) -> Result<(), SimError> {
         self.world.appoint(actor, every, orders)
+    }
+
+    /// Starts the scenario with an actor that minds what is done to it.
+    /// Give it before anyone is made hostile or told to hold, if those
+    /// are to count.
+    pub fn temper(&mut self, actor: ActorId, temper: Temper) -> Result<(), SimError> {
+        self.world.set_temper(actor, Some(temper))
     }
 
     /// Sets the rules the world as a whole runs by. Call it before

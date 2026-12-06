@@ -603,7 +603,11 @@ impl World {
                 )]))
             }
         };
-        match self.arrive(party, to)? {
+        let next = self.arrive(party, to)?;
+        // Coming to a place is something whoever controls it may mind,
+        // whether the party stops or goes on (see [`crate::tempers`]).
+        self.trespassed(party, to)?;
+        match next {
             Some(step) => self.travel(party, step),
             // The journey is over. If the party is on a round, the round
             // takes it from here; if a marshal sent it to take this

@@ -293,12 +293,14 @@ impl Limits {
 }
 
 /// The kinds of record whose number grows while a world runs.
-const GROWS_IN_PLAY: [Resource; 6] = [
+const GROWS_IN_PLAY: [Resource; 7] = [
     Resource::Things,
     Resource::Parties,
     Resource::Jobs,
     Resource::Orders,
     Resource::Sightings,
+    // A temper can make its actor hostile as a party arrives.
+    Resource::Hostilities,
     Resource::BookedWakes,
 ];
 

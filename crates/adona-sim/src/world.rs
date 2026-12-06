@@ -49,6 +49,7 @@ use crate::rounds::Round;
 use crate::routes::Route;
 use crate::rules::Rules;
 use crate::stewards::Steward;
+use crate::tempers::{Grudge, Temper};
 use crate::things::{Added, Body, Holder, Origin, Things};
 use crate::time::{Calendar, SimTime, Span};
 use crate::SimError;
@@ -80,6 +81,8 @@ pub enum Wake {
     Battle(PlaceId),
     /// An actor's marshal looks over its forces.
     Marshal(ActorId),
+    /// A grudge the first actor bears the second is due to end.
+    Calm(ActorId, ActorId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -139,6 +142,13 @@ pub struct World {
     /// there.
     #[serde(with = "crate::pairs")]
     pub(crate) holding: BTreeMap<(PlaceId, PartyId), ActorId>,
+    /// What each actor that has a temper minds being done to it.
+    #[serde(default)]
+    pub(crate) tempers: BTreeMap<ActorId, Temper>,
+    /// The hostilities tempers began and have not ended, by who bears
+    /// each and against whom.
+    #[serde(with = "crate::pairs", default)]
+    pub(crate) grudges: BTreeMap<(ActorId, ActorId), Grudge>,
     /// Places being taken, by place.
     pub(crate) claims: BTreeMap<PlaceId, Claim>,
     /// Places being fought over, by place.
@@ -204,6 +214,8 @@ impl World {
             rounds_by: BTreeMap::new(),
             rules: Rules::default(),
             hostile: BTreeSet::new(),
+            tempers: BTreeMap::new(),
+            grudges: BTreeMap::new(),
             holding: BTreeMap::new(),
             claims: BTreeMap::new(),
             battles: BTreeMap::new(),
@@ -405,6 +417,7 @@ impl World {
             Wake::Supply(party) => self.run_supply(party, key),
             Wake::Battle(place) => self.run_battle(place, key),
             Wake::Marshal(actor) => self.run_marshal(actor, key),
+            Wake::Calm(actor, toward) => self.run_calm(actor, toward, key),
         }
     }
 
@@ -817,6 +830,7 @@ impl World {
         self.find_battle_violations(&mut out, &mut waiting);
         self.find_knowledge_violations(&mut out);
         self.find_marshal_violations(&mut out, &mut waiting);
+        self.find_temper_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(

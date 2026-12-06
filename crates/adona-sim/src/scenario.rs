@@ -41,6 +41,7 @@ use crate::rounds::{Load, Stop};
 use crate::routes::{Distance, RouteSpec};
 use crate::rules::Rules;
 use crate::stewards::Duty;
+use crate::tempers::Temper;
 use crate::things::Holder;
 use crate::time::{Calendar, Span};
 use crate::world::World;
@@ -283,6 +284,12 @@ pub struct ActorSheet {
     /// [`crate::marshals`].
     #[serde(default)]
     pub marshal: Option<MarshalSheet>,
+    /// What done to it makes it hostile to whoever did it, from the
+    /// start. It is in force before the scenario's wars are declared, so
+    /// a war declared on it there provokes it if it minds that. See
+    /// [`crate::tempers`].
+    #[serde(default)]
+    pub temper: Option<Temper>,
 }
 
 /// Standing orders an actor starts with for its forces.
@@ -1007,6 +1014,9 @@ impl<'a> Loader<'a> {
             let id = self.builder.actor(spec).within(&within)?;
             if actor.funds.is_positive() {
                 self.builder.issue(id, actor.funds).within(&within)?;
+            }
+            if let Some(temper) = actor.temper {
+                self.builder.temper(id, temper).within(&within)?;
             }
         }
         for (number, war) in scenario.wars.iter().enumerate() {

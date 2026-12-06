@@ -39,9 +39,9 @@
 //!   actor knows an enemy to control. Either way it goes only where it
 //!   reckons it can win, with supplies for as long as its orders say
 //!   packed from the actor's goods where it stood, and holds the place
-//!   when it gets there if it still reckons so. A column that cannot
-//!   pack what it was told to does not set out, and nothing leaves a
-//!   place that is being fought over. Once it is holding the actor's
+//!   when it gets there if it still reckons so. No more parties go
+//!   than can pack what they were told to, and none if none can, and
+//!   nothing leaves a place that is being fought over. Once it is holding the actor's
 //!   own ground, the column is that place's guard.
 //! - It **falls back**, with the same leave. A party standing at one of
 //!   the actor's places that is out of supply, where nothing of the
@@ -900,7 +900,19 @@ impl World {
                 column.push(stood.party);
             }
         }
-        let Some(first) = column.first().copied() else {
+        // Where nothing is used up in service there is nothing to pack.
+        let periods = match self.rules.supply_every {
+            Some(_) => strike.packs,
+            None => 0,
+        };
+        // No more go than can pack what the orders say: those who have
+        // stood here longest are left behind first. Without this a force
+        // too big for the stores at hand would never leave at all.
+        let mut packing = self.plan_packing(actor, place, &column, periods)?;
+        while packing.is_none() && column.pop().is_some() && !column.is_empty() {
+            packing = self.plan_packing(actor, place, &column, periods)?;
+        }
+        let (Some(first), Some(packing)) = (column.first().copied(), packing) else {
             return Ok(());
         };
         let ours = self.weight_of(&column)?;
@@ -943,15 +955,6 @@ impl World {
         let Some((target, steps)) = way else {
             return Ok(());
         };
-        // Where nothing is used up in service there is nothing to pack.
-        let periods = match self.rules.supply_every {
-            Some(_) => strike.packs,
-            None => 0,
-        };
-        let Some(packing) = self.plan_packing(actor, place, &column, periods)? else {
-            return Ok(());
-        };
-
         // Everything is settled; now it happens.
         for (pile, quantity, into) in packing {
             self.hand_over(pile, Some(quantity), actor, Holder::Inside(into))?;

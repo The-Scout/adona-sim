@@ -32,6 +32,7 @@ use crate::check::{Rule, Violation};
 use crate::events::EventKind;
 use crate::ids::*;
 use crate::parties::Whereabouts;
+use crate::tempers::Provocation;
 use crate::time::SimTime;
 use crate::world::{Wake, World};
 use crate::SimError;
@@ -123,7 +124,16 @@ impl World {
         self.must_be_supplied(party)?;
         self.holding.insert((place, party), owner);
         self.emit(EventKind::PartyHolding { party, place });
-        self.reckon(place)
+        self.reckon(place)?;
+        // Holding someone else's place is something they may mind (see
+        // [`crate::tempers`]). If they do they are at war from here, and
+        // becoming so looks at the place again.
+        match self.place(place)?.controller {
+            Some(controller) if controller != owner => {
+                self.provoke(controller, owner, Provocation::Holding { place, party })
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Tells a party to stop holding the place it stands at.

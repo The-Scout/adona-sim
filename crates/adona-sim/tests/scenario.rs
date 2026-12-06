@@ -519,6 +519,85 @@ fn leagues_left_to_themselves_go_to_war() {
     );
 }
 
+#[test]
+fn a_league_with_a_temper_is_left_alone_until_it_is_crossed() {
+    // Only North and West are at war. East minds being made war on and
+    // having its ground held, and is otherwise as it ships: an armoury,
+    // and a marshal with leave to strike.
+    let mut world = changed(|scenario| {
+        scenario["wars"] = json!([["north", "west"]]);
+        for actor in scenario["actors"].as_array_mut().unwrap() {
+            if actor["key"] == json!("east") {
+                actor["temper"] = json!({ "war": true, "holding": true });
+            }
+        }
+    })
+    .expect("the scenario builds with a temper in it");
+    let supply = total_money(&world);
+    let east = world.actor_by_key("east").unwrap();
+    let west = world.actor_by_key("west").unwrap();
+    assert!(world.temper_of(east).is_some());
+    let holds = |world: &World, actor| -> Vec<PlaceId> {
+        world
+            .places()
+            .filter(|place| place.controller == Some(actor))
+            .map(|place| place.id)
+            .collect()
+    };
+    let easts = holds(&world, east);
+    let easts_columns = |world: &World, events: &[Event]| -> Vec<PlaceId> {
+        events
+            .iter()
+            .filter_map(|event| match event.kind {
+                EventKind::ColumnSent { party, to, .. }
+                    if world.party(party).is_ok_and(|party| party.owner == east) =>
+                {
+                    Some(to)
+                }
+                _ => None,
+            })
+            .collect()
+    };
+
+    // Two hundred days of its neighbours' war. East raises its watches
+    // and guards what is its own, and that is all: nothing of East's
+    // goes anywhere that is not East's, nobody comes for East, and it
+    // holds at the end exactly what it held at the start.
+    let mut events: Vec<Event> = Vec::new();
+    world.advance(SimTime(200 * DAY), &mut events).unwrap();
+    world.check().unwrap();
+    assert!(events
+        .iter()
+        .any(|event| matches!(event.kind, EventKind::BattleBegun { .. })));
+    let sent = easts_columns(&world, &events);
+    assert!(!sent.is_empty());
+    assert!(sent.iter().all(|to| easts.contains(to)), "{sent:?}");
+    assert!(!world.at_war(east, west));
+    assert_eq!(holds(&world, east), easts);
+
+    // West makes war on East. East is hostile to West from that moment,
+    // by nobody's order.
+    let wests = holds(&world, west);
+    let declare = Command {
+        actor: west,
+        action: Action::SetStance {
+            toward: east,
+            hostile: true,
+        },
+    };
+    world.apply(&declare).unwrap();
+    assert!(world.is_hostile(east, west));
+    assert_eq!(world.grudges().collect::<Vec<_>>(), vec![(east, west)]);
+
+    // And what East can spare marches on what West holds.
+    let mut events: Vec<Event> = Vec::new();
+    world.advance(SimTime(300 * DAY), &mut events).unwrap();
+    world.check().unwrap();
+    let sent = easts_columns(&world, &events);
+    assert!(sent.iter().any(|to| wests.contains(to)), "{sent:?}");
+    assert_eq!(total_money(&world), supply);
+}
+
 /// The quarry face at a quarry: the one thing there with a part fitted.
 fn face_at(world: &World, quarry: PlaceId) -> ThingId {
     world

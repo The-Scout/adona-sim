@@ -29,6 +29,7 @@ use crate::places::Taxes;
 use crate::rounds::Stop;
 use crate::routes::Step;
 use crate::stewards::Duty;
+use crate::tempers::Temper;
 use crate::things::Holder;
 use crate::time::Span;
 use crate::world::World;
@@ -172,6 +173,10 @@ pub enum Action {
     /// any left before. The marshal looks things over every `every`.
     /// `None` ends the orders; parties stay as they are.
     Marshal { every: Span, orders: Option<Orders> },
+    /// Say what done to one makes one hostile to whoever did it, and for
+    /// how long, replacing anything said before. `None` takes it back;
+    /// hostilities it began stay as one's own choice.
+    Temper { temper: Option<Temper> },
 }
 
 impl Action {
@@ -212,7 +217,10 @@ impl Action {
             Action::Withdraw { .. } | Action::Sell { .. } => &[Resource::Things],
             // Room for the steward itself is seen to where it is known
             // whether there is one already.
-            Action::Instruct { .. } | Action::SetRound { .. } | Action::Marshal { .. } => &[],
+            Action::Instruct { .. }
+            | Action::SetRound { .. }
+            | Action::Marshal { .. }
+            | Action::Temper { .. } => &[],
             // A party that uses supplies books its supply day when it
             // gains its first member that does.
             Action::JoinParty { .. } => &[Resource::BookedWakes],
@@ -516,6 +524,7 @@ impl World {
             }
             Action::Hold { party } => {
                 self.own_party(actor, *party)?;
+                self.room_to_hold(*party)?;
                 self.hold(*party)?;
                 Receipt::Done
             }
@@ -537,6 +546,10 @@ impl World {
                     Some(orders) => self.appoint(actor, *every, *orders)?,
                     None => self.stand_marshal_down(actor)?,
                 }
+                Receipt::Done
+            }
+            Action::Temper { temper } => {
+                self.set_temper(actor, *temper)?;
                 Receipt::Done
             }
         };

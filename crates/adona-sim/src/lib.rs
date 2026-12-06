@@ -64,6 +64,11 @@
 //!   could have ordered by hand, and it goes by what the actor knows,
 //!   which may be out of date: a column looks again when it arrives and
 //!   turns back from more than it was sent to beat. See [`marshals`].
+//! - **Peace can be kept by being dangerous to break.** An actor can
+//!   say ahead of time what done to it makes it hostile to whoever did
+//!   it, and for how long. With a marshal that has leave to strike, it
+//!   is left alone by choice until then and answers with all it can
+//!   spare after. See [`tempers`].
 //! - **A game can play a battle itself.** A host can take a battle in
 //!   hand, fight it however it likes, and tell the world what harm was
 //!   done. The world holds that to what is really there and carries it
@@ -129,6 +134,7 @@ pub mod spoils;
 pub mod stewards;
 pub mod storage;
 pub mod supply;
+pub mod tempers;
 pub mod things;
 pub mod time;
 pub mod world;

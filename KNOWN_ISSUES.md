@@ -45,6 +45,23 @@ viewer runs on `crates/adona-sim-legacy`.
   long ago, so a place that has been stripped since is never tried
   again. In the shipped scenario this, and every league having the
   same one kind of unit, is why the war stops moving after a year.
+- A temper makes its actor hostile and that is all. It does not
+  measure what was done: one party told to hold one place rouses it as
+  surely as an invasion, and how hard it answers is whatever its
+  marshal's orders already were.
+- Trespass is judged a party at a time, as each arrives at or passes
+  through a place. Ten small parties come in unminded where one large
+  one would not, and a party formed inside from what was carried in is
+  not noticed at all.
+- A grudge that has an end is kept alive only by the other still
+  holding a place the actor controls. Ground already lost does not
+  count, so an actor with a short memory forgives being robbed of it.
+- Nobody weighs another's temper before acting. A marshal leaves an
+  actor it is not at war with alone because it is not at war with it,
+  not because of what would follow, and nothing decides to risk it.
+- Nothing can be taken from an actor one is not at war with, so there
+  is no robbing it short of provoking it. Coming to look, with less
+  than it minds, is all that can be done quietly.
 - A marshal packs a column's supplies from whatever its actor has
   lying at the place, without leaving any for the guard that stays.
 - Two actors with the same orders and the same news make the same
