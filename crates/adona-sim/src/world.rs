@@ -27,6 +27,7 @@
 
 use crate::actors::{Actor, ActorSpec};
 use crate::agenda::{Agenda, WakeKey};
+use crate::battles::Battle;
 use crate::catalog::{Catalog, Mass};
 use crate::check::{Rule, Violation};
 use crate::deposits::Deposit;
@@ -71,6 +72,8 @@ pub enum Wake {
     Pay(PartyId),
     /// A party uses up what a supply period takes.
     Supply(PartyId),
+    /// The sides fighting over a place do each other a round's harm.
+    Battle(PlaceId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -129,6 +132,13 @@ pub struct World {
     pub(crate) holding: BTreeMap<(PlaceId, PartyId), ActorId>,
     /// Places being taken, by place.
     pub(crate) claims: BTreeMap<PlaceId, Claim>,
+    /// Places being fought over, by place.
+    #[serde(default)]
+    pub(crate) battles: BTreeMap<PlaceId, Battle>,
+    /// The harm each thing carries from battle. Only things that carry
+    /// some are here.
+    #[serde(default)]
+    pub(crate) harm: BTreeMap<ThingId, u64>,
     pub(crate) agenda: Agenda<Wake>,
     /// How big and busy this world may get on this machine. Not part of
     /// the state for the same reason as the outbox: see [`crate::limits`].
@@ -177,6 +187,8 @@ impl World {
             hostile: BTreeSet::new(),
             holding: BTreeMap::new(),
             claims: BTreeMap::new(),
+            battles: BTreeMap::new(),
+            harm: BTreeMap::new(),
             agenda: Agenda::default(),
             limits: Limits::default(),
             outbox: Vec::new(),
@@ -369,6 +381,7 @@ impl World {
             Wake::Claim(place) => self.run_claim(place, key),
             Wake::Pay(party) => self.run_pay(party, key),
             Wake::Supply(party) => self.run_supply(party, key),
+            Wake::Battle(place) => self.run_battle(place, key),
         }
     }
 
@@ -733,10 +746,14 @@ impl World {
     ) -> Result<u64, SimError> {
         let taken = self.things.take(thing, quantity)?;
         match taken.gone {
-            Some(record) => self.emit(EventKind::ThingRetired {
-                thing: record,
-                cause,
-            }),
+            Some(record) => {
+                // Whatever harm it carried from battle goes with it.
+                self.harm.remove(&record.id);
+                self.emit(EventKind::ThingRetired {
+                    thing: record,
+                    cause,
+                });
+            }
             None => self.emit(EventKind::PileReduced {
                 thing,
                 quantity: taken.quantity,
@@ -770,6 +787,7 @@ impl World {
         self.find_holding_violations(&mut out, &mut waiting);
         self.find_crew_violations(&mut out, &mut waiting);
         self.find_supply_violations(&mut out, &mut waiting);
+        self.find_battle_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(

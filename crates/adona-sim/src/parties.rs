@@ -336,16 +336,21 @@ impl World {
         }
         self.hand_over(thing, None, record.owner, Holder::Place(place))?;
         if self.things.at(Holder::Party(party)).next().is_none() {
-            self.unindex_party(party, Whereabouts::At(place));
-            // A party that is gone has no supply day to come.
-            if let Some(supply) = self.parties.remove(&party).and_then(|gone| gone.supply) {
-                self.agenda.cancel(supply.wake);
-            }
-            self.emit(EventKind::PartyDisbanded { party, place });
-            self.round_lost_its_party(party)?;
-            self.lift_hold(party, place)?;
+            self.disband(party, place)?;
         }
         Ok(())
+    }
+
+    /// Ends a party standing at `place` that has no members left.
+    pub(crate) fn disband(&mut self, party: PartyId, place: PlaceId) -> Result<(), SimError> {
+        self.unindex_party(party, Whereabouts::At(place));
+        // A party that is gone has no supply day to come.
+        if let Some(supply) = self.parties.remove(&party).and_then(|gone| gone.supply) {
+            self.agenda.cancel(supply.wake);
+        }
+        self.emit(EventKind::PartyDisbanded { party, place });
+        self.round_lost_its_party(party)?;
+        self.lift_hold(party, place)
     }
 
     /// Gives a party a journey. `steps` must lead on from where the party

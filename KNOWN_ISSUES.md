@@ -5,11 +5,12 @@ remote exists.
 
 ## Open
 
-### The new core does not have a war in it yet
+### The new core is not finished, and the viewer is not on it yet
 
 `crates/adona-sim` is being rebuilt from the ground up (see the README for
-what is done). Until war lands there, the viewer and the demo run on
-`crates/adona-sim-legacy`.
+what is done). It has an economy and a war in it, and nothing yet that
+decides anything for itself. Until the viewer is moved over, the viewer
+runs on `crates/adona-sim-legacy`.
 
 - Nothing in the new core decides what an actor wants yet. A steward
   carries out standing instructions (sell what is bid for, keep supplies
@@ -20,15 +21,28 @@ what is done). Until war lands there, the viewer and the demo run on
   the treasury, so prices are set by what buyers can afford and never by
   what a seller asks. That keeps money going round, and it means a seller
   never holds out for a better price than its floor.
-- Nothing fights. A party told to hold a place stops an enemy's claim by
-  being there and holding too, whatever the two parties are made of, and
-  a single cart can hold a town against an army. Strength, engagements
-  and losses are the next piece of war.
+- A battle is only ever over ground. Parties fight when both are
+  holding the same place; a party on the road, passing through or
+  resting on its round cannot be attacked, so nothing is intercepted,
+  pursued or raided, and a force can always walk away from a fight.
+- A battle has no luck in it and no ground but the home edge. The same
+  forces always get the same result, nothing is fortified or dug in,
+  and a design's grade does not change how it fights.
+- Harm is never mended. A thing keeps what it took until it is
+  destroyed; repair needs a mechanism of its own.
+- What falls in battle leaves no wreck. Its cargo and fitted parts are
+  left lying, undamaged; the thing itself is gone. Nothing is captured.
+- A side with several enemies shares its harm evenly among them,
+  however big or small each is.
+- People who die with their thing are gone from their home's workers
+  and that is all. Nothing mourns, flees or thinks worse of whoever
+  sent them.
 - Being out of supply costs a party its hold on ground and nothing else.
   Its crew does not go home, it moves as fast as ever, and nothing wears
-  out. Once it is supplied again it does not go back to holding by
-  itself: somebody has to order it to. What want of supply does to a
-  party in a fight comes with fighting.
+  out. Since holding is fighting, a party that runs out in a battle
+  drops out of it unharmed rather than fighting on weakened. Once it is
+  supplied again it does not go back to holding by itself: somebody has
+  to order it to.
 - A party draws its supplies only from what it carries and from its
   owner's goods lying where it stands. It does not buy for itself at a
   market, take from an ally or live off the land, and nothing sends

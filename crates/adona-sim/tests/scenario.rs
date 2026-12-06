@@ -220,11 +220,17 @@ fn a_scenario_builds_the_world_it_describes() {
             .things()
             .quantity(Holder::Place(place.id), league, bread);
         assert_eq!(rations, 21);
+        // On its own ground it fights a quarter above its strength.
+        assert_eq!(world.strength_of(watch).unwrap(), 12);
     }
+    let fighting = world.rules().fighting.expect("the leagues can fight");
+    assert_eq!(fighting.every, Span(DAY));
     for quarry in &quarries {
         assert!(world.holders_at(quarry.id).is_empty());
     }
     assert_eq!(world.claims().count(), 0);
+    // Every garrison stands on its own league's ground: nobody fights.
+    assert_eq!(world.battles().count(), 0);
     assert_eq!(
         world.count(Resource::Stewards),
         (3 * towns.len() + quarries.len()) as u64
@@ -488,6 +494,126 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
         .unwrap()
         .id;
     assert_eq!(world.jobs_at(face_at(&world, theirs)).count(), 2);
+}
+
+#[test]
+fn a_garrison_on_its_own_ground_beats_off_an_even_attack() {
+    let mut world = leagues();
+    let supply = total_money(&world);
+    let north = world.actor_by_key("north").unwrap();
+    let east = world.actor_by_key("east").unwrap();
+    let place = |name: &str| world.places().find(|place| place.name == name).unwrap().id;
+    let (northgate, eastmere) = (place("Northgate"), place("Eastmere"));
+    let member = |world: &World, party: PartyId| {
+        world
+            .things()
+            .at(Holder::Party(party))
+            .next()
+            .expect("the watch has a member")
+            .id
+    };
+    let garrison = watch_at(&world, eastmere);
+    let defender = member(&world, garrison);
+    let watch = watch_at(&world, northgate);
+    let company = member(&world, watch);
+    let home = world.place(northgate).unwrap().people.unwrap();
+
+    // Northgate's watch packs North's bread there and marches on
+    // Eastmere, which has a watch of its own.
+    let bread = world.catalog().commodity_by_key("bread").unwrap();
+    let rations: Vec<ThingId> = world
+        .things()
+        .piles(Holder::Place(northgate), north, bread)
+        .map(|pile| pile.id)
+        .collect();
+    for pile in rations {
+        let pack = Command {
+            actor: north,
+            action: Action::Stow {
+                thing: pile,
+                quantity: None,
+                into: company,
+            },
+        };
+        world.apply(&pack).unwrap();
+    }
+    let speeds = world.party_speeds(watch).unwrap();
+    let steps = world
+        .fastest_way(&speeds, northgate, eastmere)
+        .unwrap()
+        .expect("the roads join every site");
+    let orders = Command {
+        actor: north,
+        action: Action::Travel {
+            party: watch,
+            steps,
+        },
+    };
+    world.apply(&orders).unwrap();
+    let mut days = 0;
+    while world.party(watch).unwrap().whereabouts != Whereabouts::At(eastmere) {
+        days += 1;
+        assert!(days < 30, "the watch never arrived");
+        world.advance_to(SimTime(days * DAY)).unwrap();
+    }
+    world.check().unwrap();
+
+    // Arriving starts nothing. Holding where an enemy holds is the
+    // attack.
+    assert_eq!(world.battles().count(), 0);
+    let hold = Command {
+        actor: north,
+        action: Action::Hold { party: watch },
+    };
+    world.apply(&hold).unwrap();
+    let began = world.battle_at(eastmere).expect("they fight").since;
+    assert_eq!(world.claims().count(), 0);
+    // The same company on either side, but East's is on its own ground,
+    // which the scenario makes worth a quarter more.
+    assert_eq!(world.strength_of(watch).unwrap(), 10);
+    assert_eq!(world.strength_of(garrison).unwrap(), 12);
+
+    // A watch takes 60. After four rounds both still stand; the fifth is
+    // the attacker's last, and the garrison is left with 50 of its 60
+    // taken.
+    world
+        .advance_to(SimTime(began.seconds() + 4 * DAY))
+        .unwrap();
+    assert_eq!(world.harm_of(company), 48);
+    assert_eq!(world.harm_of(defender), 40);
+    let mut last: Vec<Event> = Vec::new();
+    world
+        .advance(SimTime(began.seconds() + 5 * DAY), &mut last)
+        .unwrap();
+    world.check().unwrap();
+    assert!(world.party(watch).is_err());
+    assert!(world.things().get(company).is_err());
+    assert!(world.battle_at(eastmere).is_none());
+    assert!(world.is_holding(garrison));
+    assert_eq!(world.harm_of(defender), 50);
+    assert_eq!(world.place(eastmere).unwrap().controller, Some(east));
+    assert_eq!(total_money(&world), supply);
+
+    // Half of its twelve do not come home to Northgate; the other six
+    // are back among its workers.
+    assert!(last.iter().any(|event| matches!(
+        event.kind,
+        EventKind::CrewFell {
+            home,
+            dead: 6,
+            spared: 6,
+            ..
+        } if home == northgate
+    )));
+    let after = world.place(northgate).unwrap().people.unwrap();
+    assert_eq!(after.workers, home.workers - 6);
+    assert_eq!(after.serving, home.serving - 12);
+    // It packed three weeks' bread and was out for one supply day. The
+    // other two weeks' lies at Eastmere where it fell, still North's.
+    let left = world
+        .things()
+        .quantity(Holder::Place(eastmere), north, bread);
+    assert_eq!(left, 14);
 }
 
 #[test]

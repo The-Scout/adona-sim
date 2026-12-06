@@ -35,7 +35,7 @@ struct Camp {
 
 fn camp_with(rules: Rules) -> (World, Camp) {
     let (mut b, toy) = toy_builder();
-    b.rules(rules);
+    b.rules(rules).unwrap();
     let design = b
         .design(DesignSpec {
             key: "guard".into(),

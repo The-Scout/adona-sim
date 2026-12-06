@@ -1,7 +1,12 @@
 {
   "seed": 2026,
   "calendar": { "seconds_per_day": 86400, "days_per_year": 360 },
-  "rules": { "claim_after": 432000, "pay_every": 604800, "supply_every": 604800 },
+  "rules": {
+    "claim_after": 432000,
+    "pay_every": 604800,
+    "supply_every": 604800,
+    "fighting": { "every": 86400, "home_edge": 2500, "crew_lost": 5000 }
+  },
   "currencies": ["coin"],
   "modes": [{ "key": "road", "name": "Road" }],
   "methods": [
@@ -50,7 +55,9 @@
       "carries": 100000,
       "speeds": { "road": 1500 },
       "crew": 12,
-      "upkeep": [{ "commodity": "bread", "quantity": 7 }]
+      "upkeep": [{ "commodity": "bread", "quantity": 7 }],
+      "strength": 10,
+      "toughness": 60
     }
   ],
   "recipes": [

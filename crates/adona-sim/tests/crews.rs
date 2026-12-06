@@ -53,7 +53,7 @@ struct Land {
 
 fn land(rules: Rules, rival_funds: i64) -> (World, Land) {
     let mut b = WorldBuilder::new(11, Calendar::new(DAY, YEAR_DAYS).unwrap());
-    b.rules(rules);
+    b.rules(rules).unwrap();
     let coin = b.currency("coin").unwrap();
     let road = b
         .mode(ModeSpec {

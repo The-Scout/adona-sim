@@ -26,7 +26,7 @@ use crate::agenda::WakeKey;
 use crate::check::{Rule, Violation};
 use crate::events::{EventKind, Reason};
 use crate::ids::*;
-use crate::ledger::Money;
+use crate::ledger::{Money, Share};
 use crate::parties::{Party, Whereabouts};
 use crate::things::{Body, Holder};
 use crate::world::{Wake, World};
@@ -210,6 +210,57 @@ impl World {
             } => self.halt(party),
             Whereabouts::Between { moving: None, .. } => Ok(()),
         }
+    }
+
+    /// The crew of a thing its party lost in battle leave its service:
+    /// `lost` of them dead, and gone from their home for good, the rest
+    /// back among its workers. The party keeps the crews of what it has
+    /// left, and the pay already handed over for the period is not
+    /// returned.
+    pub(crate) fn crew_falls(
+        &mut self,
+        party: PartyId,
+        size: u64,
+        lost: Share,
+    ) -> Result<(), SimError> {
+        if size == 0 {
+            return Ok(());
+        }
+        let Some(crew) = self.party(party)?.crew else {
+            return Ok(());
+        };
+        // A crew is as many as its party's members take, so the people
+        // of the thing that fell are among them.
+        let staying = crew.count.checked_sub(size).ok_or(SimError::Overflow)?;
+        let dead = lost.of_count(size);
+        let spared = size.checked_sub(dead).ok_or(SimError::Overflow)?;
+        if let Some(people) = self
+            .places
+            .get_mut(&crew.home)
+            .and_then(|record| record.people.as_mut())
+        {
+            people.serving = people.serving.checked_sub(size).ok_or(SimError::Overflow)?;
+            people.workers = people.workers.checked_sub(dead).ok_or(SimError::Overflow)?;
+        }
+        if staying == 0 {
+            // Nobody is left to pay.
+            if let Some(wake) = crew.pay {
+                self.agenda.cancel(wake);
+            }
+        }
+        if let Some(record) = self.parties.get_mut(&party) {
+            record.crew = (staying > 0).then_some(Crew {
+                count: staying,
+                ..crew
+            });
+        }
+        self.emit(EventKind::CrewFell {
+            party,
+            home: crew.home,
+            dead,
+            spared,
+        });
+        Ok(())
     }
 
     /// A pay day: the crew is paid for the next period, or goes home.

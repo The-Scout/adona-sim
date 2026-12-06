@@ -248,8 +248,10 @@ impl WorldBuilder {
     /// Sets the rules the world as a whole runs by. Call it before
     /// anything is told to hold ground: a rule applies to what happens
     /// after it is set.
-    pub fn rules(&mut self, rules: Rules) {
+    pub fn rules(&mut self, rules: Rules) -> Result<(), SimError> {
+        rules.validate()?;
         self.world.rules = rules;
+        Ok(())
     }
 
     /// Starts the scenario with `actor` hostile to `toward`. For a war

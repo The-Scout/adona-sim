@@ -247,6 +247,14 @@ pub struct DesignSpec {
     /// member of a party. See [`crate::supply`].
     #[serde(default)]
     pub upkeep: Vec<Keep>,
+    /// The harm one of these does to the enemy in each round of a battle
+    /// it fights in. Zero means it cannot fight. See [`crate::battles`].
+    #[serde(default)]
+    pub strength: u64,
+    /// The harm it takes to destroy one of these. Zero means it falls to
+    /// the first harm that reaches it.
+    #[serde(default)]
+    pub toughness: u64,
     #[serde(default)]
     pub tags: BTreeSet<String>,
 }

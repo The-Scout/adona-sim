@@ -65,6 +65,8 @@ pub enum Ending {
     Used { place: PlaceId },
     /// This party used them up by being in service.
     Supplied { party: PartyId },
+    /// It was destroyed in the battle at this place.
+    Fell { place: PlaceId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -256,6 +258,29 @@ pub enum EventKind {
     /// A party that was out of supply found everything it uses.
     PartyResupplied {
         party: PartyId,
+    },
+    /// Parties of actors at war are holding the same place: they fight.
+    BattleBegun {
+        place: PlaceId,
+    },
+    /// Nobody is left at a place to fight anybody else there.
+    BattleEnded {
+        place: PlaceId,
+    },
+    /// A thing took harm in battle that fell short of destroying it.
+    /// `total` is all the harm it now carries.
+    ThingHarmed {
+        thing: ThingId,
+        harm: u64,
+        total: u64,
+    },
+    /// The crew of a thing lost in battle: `dead` are gone from their
+    /// home for good, and `spared` are back among its workers.
+    CrewFell {
+        party: PartyId,
+        home: PlaceId,
+        dead: u64,
+        spared: u64,
     },
     /// A party was told to hold the place it stands at.
     PartyHolding {

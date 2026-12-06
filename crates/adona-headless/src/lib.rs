@@ -21,7 +21,7 @@
 
 use adona_guard::{Burst, MachineLimits, MachineWatch};
 use adona_sim::crews::CrewEnd;
-use adona_sim::events::{Event, EventKind, EventSink, Reason};
+use adona_sim::events::{Ending, Event, EventKind, EventSink, Reason};
 use adona_sim::ids::{ActorId, CommodityId};
 use adona_sim::limits::Resource;
 use adona_sim::market::Ware;
@@ -114,6 +114,10 @@ struct Tally {
     unpaid: u64,
     /// Times a party found too little of what it uses on a supply day.
     unsupplied: u64,
+    /// Things destroyed in battle.
+    fallen: u64,
+    /// People who died with them.
+    dead: u64,
 }
 
 impl EventSink for Tally {
@@ -162,6 +166,11 @@ impl EventSink for Tally {
             EventKind::PartyOutOfSupply { .. } => {
                 self.unsupplied = self.unsupplied.saturating_add(1);
             }
+            EventKind::ThingRetired {
+                cause: Ending::Fell { .. },
+                ..
+            } => self.fallen = self.fallen.saturating_add(1),
+            EventKind::CrewFell { dead, .. } => self.dead = self.dead.saturating_add(dead),
             EventKind::CrewReleased {
                 why: CrewEnd::Unpaid,
                 ..
@@ -297,6 +306,14 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             grouped(i128::from(tally.unsupplied))
         )?;
     }
+    if tally.fallen > 0 {
+        writeln!(
+            out,
+            "  {} things were destroyed in battle, and {} of their crews died with them.",
+            grouped(i128::from(tally.fallen)),
+            grouped(i128::from(tally.dead))
+        )?;
+    }
     // Each war once, whichever side is hostile. Counted for the report
     // only, and bounded by the world's limit on hostilities.
     let wars: BTreeSet<(ActorId, ActorId)> = world
@@ -306,9 +323,10 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
     if !wars.is_empty() {
         writeln!(
             out,
-            "  {} pairs of actors are at war. {} parties are holding ground, and {} places are being taken.",
+            "  {} pairs of actors are at war. {} parties are holding ground, {} places are being fought over and {} are being taken.",
             grouped(i128::try_from(wars.len()).unwrap_or(i128::MAX)),
             grouped(i128::try_from(world.holds().len()).unwrap_or(i128::MAX)),
+            grouped(i128::try_from(world.battles().len()).unwrap_or(i128::MAX)),
             grouped(i128::try_from(world.claims().len()).unwrap_or(i128::MAX)),
         )?;
     }

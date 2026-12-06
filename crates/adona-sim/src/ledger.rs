@@ -79,6 +79,15 @@ impl Share {
         let scaled = i128::from(amount.0) * parts / i128::from(Share::ALL.0);
         Money(i64::try_from(scaled).unwrap_or(amount.0))
     }
+
+    /// This share of a count of things, rounded down.
+    pub fn of_count(self, count: u64) -> u64 {
+        // The same reasoning as for money: a u64 times a u16 fits in a
+        // u128, and no valid share of `count` is more than `count`.
+        let parts = u128::from(self.0.min(Share::ALL.0));
+        let scaled = u128::from(count) * parts / u128::from(Share::ALL.0);
+        u64::try_from(scaled).unwrap_or(count)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

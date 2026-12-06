@@ -10,7 +10,9 @@
 //! worlds with different rules have different digests, because they will
 //! not have the same history.
 
+use crate::ledger::Share;
 use crate::time::Span;
+use crate::SimError;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -30,6 +32,53 @@ pub struct Rules {
     /// members' designs list. `None` means nothing is used up in
     /// service. See [`crate::supply`].
     pub supply_every: Option<Span>,
+    /// How battles go. `None` means nobody fights: parties of enemies
+    /// holding the same place only stop each other's claims. See
+    /// [`crate::battles`].
+    pub fighting: Option<Fighting>,
+}
+
+/// How battles go in this world.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fighting {
+    /// How long one round of a battle lasts: how often each side does the
+    /// other the harm its strength comes to.
+    pub every: Span,
+    /// What fighting on its own ground is worth: whoever controls a place
+    /// fights there with this share of its strength added.
+    #[serde(default)]
+    pub home_edge: Share,
+    /// Of the crew of a thing lost in battle, the share who die with it.
+    /// The rest go home.
+    #[serde(default)]
+    pub crew_lost: Share,
+}
+
+impl Rules {
+    /// Refuses rules no world could run by: a period of no length, which
+    /// would have its process wake itself at the same instant for ever,
+    /// or a share of more than the whole.
+    pub fn validate(&self) -> Result<(), SimError> {
+        let periods = [
+            self.pay_every,
+            self.supply_every,
+            self.fighting.map(|fighting| fighting.every),
+        ];
+        if periods.iter().flatten().any(|period| period.is_zero()) {
+            return Err(SimError::InvalidDefinition(
+                "a rule's period must be a positive time",
+            ));
+        }
+        if let Some(fighting) = self.fighting {
+            if !fighting.home_edge.is_valid() || !fighting.crew_lost.is_valid() {
+                return Err(SimError::InvalidDefinition(
+                    "a share cannot be more than the whole",
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl crate::world::World {

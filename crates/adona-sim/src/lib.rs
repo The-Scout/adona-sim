@@ -48,6 +48,11 @@
 //!   owner that cannot pay loses them. What a party uses up in service
 //!   has to reach it, and one that goes without holds no ground. See
 //!   [`crews`] and [`supply`].
+//! - **Enemies holding the same ground fight for it.** Each side does
+//!   the other the harm its strength comes to, round by round, until
+//!   only one is left holding. What falls is gone, some of its crew with
+//!   it, and harm that falls short stays with the thing that took it.
+//!   See [`battles`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -74,6 +79,7 @@
 
 pub mod actors;
 pub mod agenda;
+pub mod battles;
 pub mod build;
 pub mod catalog;
 pub mod chain;

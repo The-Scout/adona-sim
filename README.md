@@ -152,10 +152,24 @@ eats seven kilos of bread a week, the outlying posts are kept fed by a
 cart from their league's seat, and the watch that marches on the quarry
 packs its bread before it goes.
 
+And there is fighting. Nobody is ordered into a battle: holding a place
+is being ready to fight for it, so a battle is on wherever parties of two
+actors at war are holding the same place, and it lasts until only one
+side is left holding. A design says how much harm one of it does in a
+round and how much it takes to destroy it. Each round both sides strike
+at once; a side on ground it controls strikes harder by a share the
+scenario sets. Harm falls first on whatever can take least, and what it
+does not destroy stays with the thing that took it, into the next round
+and every battle after. What falls is gone: what it carried lies where it
+fell, and a share of its crew, also the scenario's to set, do not come
+home, so a lost battle is paid for in a town's people. In the shipped
+scenario a lone watch that marches on a garrisoned town is beaten off in
+five days and the garrison is left badly mauled.
+
 Still to move over from the legacy crate, roughly in this order: the rest
-of war (fighting, seizing what stands on taken ground), what each actor
-knows, faction decision-making, and contracts. Until then nothing in the new core fights, and nothing
-decides for itself to march, to garrison or to set up a round: those
+of war (seizing what stands on taken ground), what each actor knows,
+faction decision-making, and contracts. Until then nothing decides for
+itself to march, to garrison, to attack or to set up a round: those
 happen by command or because the scenario starts that way.
 
 ## Safety limits

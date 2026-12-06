@@ -59,6 +59,10 @@ pub enum Rule {
     /// ground with one holder has been taken, a claim runs exactly where
     /// one enemy of the controller holds unopposed, and nowhere else.
     GroundIsReckoned,
+    /// A battle is being fought exactly where parties of actors at war
+    /// hold the same place, and the harm a thing carries is less than
+    /// would have destroyed it.
+    BattlesAreFought,
     /// The id counter is ahead of every id in use.
     IdsAreUnique,
 }

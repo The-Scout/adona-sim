@@ -138,11 +138,21 @@ impl World {
     /// is leaving, or is gone. Does nothing for a party that was not
     /// holding.
     pub(crate) fn lift_hold(&mut self, party: PartyId, place: PlaceId) -> Result<(), SimError> {
-        if self.holding.remove(&(place, party)).is_none() {
+        if !self.drop_hold(party, place) {
             return Ok(());
         }
-        self.emit(EventKind::PartyStoodDown { party, place });
         self.reckon(place)
+    }
+
+    /// Ends a party's hold on `place` without looking at the ground
+    /// again, and says whether it had one. For when several holds end at
+    /// the same moment: the caller reckons the place once they all have.
+    pub(crate) fn drop_hold(&mut self, party: PartyId, place: PlaceId) -> bool {
+        if self.holding.remove(&(place, party)).is_none() {
+            return false;
+        }
+        self.emit(EventKind::PartyStoodDown { party, place });
+        true
     }
 
     /// What holding `place` comes to right now, and for controlled ground
@@ -177,10 +187,11 @@ impl World {
     }
 
     /// Looks again at who holds a place and sets what follows from it in
-    /// train: free ground is taken, a claim that may run is started, and
-    /// one that may not is ended. Called after anything that changes who
+    /// train: a battle begins or ends, free ground is taken, a claim that
+    /// may run is started, and one that may not is ended. Called after anything that changes who
     /// holds the place or who is at war with whom there.
     pub(crate) fn reckon(&mut self, place: PlaceId) -> Result<(), SimError> {
+        self.reckon_battle(place)?;
         let Some(claim_after) = self.rules.claim_after else {
             return Ok(());
         };

@@ -172,6 +172,12 @@ pub struct DesignSheet {
     /// What one uses up in every supply period as a member of a party.
     #[serde(default)]
     pub upkeep: Vec<KeepSheet>,
+    /// The harm one does the enemy in each round of a battle.
+    #[serde(default)]
+    pub strength: u64,
+    /// The harm it takes to destroy one.
+    #[serde(default)]
+    pub toughness: u64,
     #[serde(default)]
     pub tags: BTreeSet<String>,
 }
@@ -870,6 +876,8 @@ impl<'a> Loader<'a> {
                 capacity,
                 crew: design.crew,
                 upkeep,
+                strength: design.strength,
+                toughness: design.toughness,
                 tags: design.tags.clone(),
             };
             self.builder.design(spec).within(&within)?;
@@ -1514,7 +1522,7 @@ impl Scenario {
             .within(within)?;
         let mut builder = WorldBuilder::new(self.seed, calendar);
         builder.limits(self.limits);
-        builder.rules(self.rules);
+        builder.rules(self.rules).within("the rules")?;
         let mut kinds: BTreeMap<&str, &KindSheet> = BTreeMap::new();
         for kind in &self.kinds {
             if kinds.insert(kind.key.as_str(), kind).is_some() {
