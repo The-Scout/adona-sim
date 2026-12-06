@@ -11,12 +11,15 @@
 //! mechanics it calls decide whether the thing is physically and financially
 //! possible.
 
-use crate::events::{Ending, Reason};
+use crate::catalog::Grade;
+use crate::events::{Ending, EventKind, Reason};
 use crate::ids::*;
 use crate::industry::Repeat;
 use crate::ledger::Money;
 use crate::limits::Resource;
+use crate::market::{Closing, Placed, Terms, Ware};
 use crate::parties::Whereabouts;
+use crate::places::Taxes;
 use crate::routes::Step;
 use crate::things::Holder;
 use crate::world::World;
@@ -73,6 +76,33 @@ pub enum Action {
     },
     /// Stop a job once the run it has in progress is finished.
     StopJob { job: JobId },
+    /// Set one's own goods out for sale at the place where they lie, for
+    /// no less than `price` a unit. `quantity` picks part of a pile;
+    /// `None` means all of it, or the one object. What standing bids will
+    /// take is sold at once at their prices; the rest stands as an offer.
+    Offer {
+        thing: ThingId,
+        quantity: Option<u64>,
+        price: Money,
+    },
+    /// Bid for goods or objects at a place, of at least this grade, for no
+    /// more than `price` a unit. The actor need not be there. What is on
+    /// offer cheaply enough is bought at once at the sellers' prices; the
+    /// money for the rest is set aside and the bid stands. What is bought
+    /// stays at the place until it is carried away.
+    Bid {
+        place: PlaceId,
+        ware: Ware,
+        at_least: Grade,
+        quantity: u64,
+        price: Money,
+    },
+    /// Take back one's own offer or bid. The goods or the money that were
+    /// set aside for it are free again.
+    Withdraw { order: OrderId },
+    /// Change what the controller of a place takes of the money that
+    /// changes hands there.
+    SetTaxes { place: PlaceId, taxes: Taxes },
     /// Form a party from things standing loose at one place. Each must be
     /// able to move itself; what they carry comes along.
     FormParty { members: Vec<ThingId> },
@@ -107,6 +137,11 @@ impl Action {
             Action::FormParty { .. } => &[Resource::Parties],
             Action::Travel { .. } => &[Resource::BookedWakes],
             Action::StartJob { .. } => &[Resource::Jobs, Resource::BookedWakes],
+            // A trade can leave the buyer with a new pile, and what does
+            // not trade stands as a new order.
+            Action::Offer { .. } | Action::Bid { .. } => &[Resource::Orders, Resource::Things],
+            // Goods coming back off a stall can become a new pile.
+            Action::Withdraw { .. } => &[Resource::Things],
             Action::Pay { .. }
             | Action::Give { quantity: None, .. }
             | Action::Stow { quantity: None, .. }
@@ -115,6 +150,7 @@ impl Action {
             | Action::Unfit { .. }
             | Action::Destroy { .. }
             | Action::StopJob { .. }
+            | Action::SetTaxes { .. }
             | Action::JoinParty { .. }
             | Action::LeaveParty { .. }
             | Action::Halt { .. } => &[],
@@ -132,6 +168,8 @@ pub enum Receipt {
     Party(PartyId),
     /// The job that was started.
     Job(JobId),
+    /// What became of an offer or a bid.
+    Order(Placed),
 }
 
 /// Where something is for the purpose of "are these together?".
@@ -175,6 +213,7 @@ impl World {
             } => {
                 let from = self.owned_loose(actor, *thing)?;
                 let container = self.owned(actor, *into)?;
+                self.off_market(*into)?;
                 if self.spot(from)? != self.spot(container)? {
                     return Err(SimError::NotTogether);
                 }
@@ -185,6 +224,7 @@ impl World {
                 let Holder::Inside(container) = record.holder else {
                     return Err(SimError::NotHeldByThing(*thing));
                 };
+                self.off_market(*thing)?;
                 // Either party may unload: the cargo's owner, or whoever
                 // owns the container it is sitting in.
                 if record.owner != actor && self.things.get(container)?.owner != actor {
@@ -199,6 +239,7 @@ impl World {
             Action::Fit { part, host, slot } => {
                 let from = self.owned_loose(actor, *part)?;
                 let host_holder = self.owned(actor, *host)?;
+                self.off_market(*host)?;
                 if self.spot(from)? != self.spot(host_holder)? {
                     return Err(SimError::NotTogether);
                 }
@@ -213,6 +254,7 @@ impl World {
                 if !matches!(holder, Holder::Fitted { .. }) {
                     return Err(SimError::NotHeldByThing(*part));
                 }
+                self.off_market(*part)?;
                 let ground = self.ground(holder)?;
                 Receipt::Thing(self.hand_over(*part, None, actor, ground)?)
             }
@@ -242,6 +284,65 @@ impl World {
                     return Err(SimError::NotYourJob { actor, job: *job });
                 }
                 self.stop_job(*job)?;
+                Receipt::Done
+            }
+            Action::Offer {
+                thing,
+                quantity,
+                price,
+            } => {
+                self.owned_loose(actor, *thing)?;
+                Receipt::Order(self.offer(actor, *thing, *quantity, *price)?)
+            }
+            Action::Bid {
+                place,
+                ware,
+                at_least,
+                quantity,
+                price,
+            } => {
+                let terms = Terms {
+                    place: *place,
+                    ware: *ware,
+                    at_least: *at_least,
+                    quantity: *quantity,
+                    price: *price,
+                };
+                Receipt::Order(self.bid(actor, terms, false)?)
+            }
+            Action::Withdraw { order } => {
+                if self.order(*order)?.actor != actor {
+                    return Err(SimError::NotYourOrder {
+                        actor,
+                        order: *order,
+                    });
+                }
+                self.close_order(*order, Closing::Withdrawn)?;
+                Receipt::Done
+            }
+            Action::SetTaxes { place, taxes } => {
+                let record = self.place(*place)?;
+                if record.controller != Some(actor) {
+                    return Err(SimError::NotController {
+                        actor,
+                        place: *place,
+                    });
+                }
+                if !taxes.on_sales.is_valid() || !taxes.on_wages.is_valid() {
+                    return Err(SimError::InvalidDefinition(
+                        "a tax cannot take more than the whole",
+                    ));
+                }
+                if record.taxes == *taxes {
+                    return Err(SimError::NothingToDo);
+                }
+                if let Some(record) = self.places.get_mut(place) {
+                    record.taxes = *taxes;
+                }
+                self.emit(EventKind::TaxesSet {
+                    place: *place,
+                    taxes: *taxes,
+                });
                 Receipt::Done
             }
             Action::FormParty { members } => {
@@ -303,7 +404,22 @@ impl World {
         match self.owned(actor, thing)? {
             Holder::Fitted { .. } => Err(SimError::Fitted(thing)),
             Holder::Party(_) => Err(SimError::InParty(thing)),
-            holder => Ok(holder),
+            Holder::Stall(_) => Err(SimError::OnOffer(thing)),
+            holder => {
+                self.off_market(thing)?;
+                Ok(holder)
+            }
+        }
+    }
+
+    /// Refuses if the thing is set out for sale, or is part of something
+    /// that is. What is on offer is spoken for as it stands: nothing may
+    /// be added to it or taken from it until the offer is withdrawn.
+    fn off_market(&self, thing: ThingId) -> Result<(), SimError> {
+        let holder = self.things.get(thing)?.holder;
+        match self.things.site(holder)? {
+            Holder::Stall(_) => Err(SimError::OnOffer(thing)),
+            _ => Ok(()),
         }
     }
 
@@ -321,8 +437,11 @@ impl World {
                 Whereabouts::At(place) => Ok(Spot::Place(place)),
                 Whereabouts::Between { .. } => Ok(Spot::OnTheRoad(party)),
             },
-            // `site` only ever returns a place or a party.
-            Holder::Inside(_) | Holder::Fitted { .. } => Err(SimError::NotAtAPlace),
+            // Anything on a stall is turned away by `off_market` before
+            // it gets here, and `site` never returns the other two.
+            Holder::Stall(_) | Holder::Inside(_) | Holder::Fitted { .. } => {
+                Err(SimError::NotAtAPlace)
+            }
         }
     }
 

@@ -38,8 +38,8 @@ use serde::{Deserialize, Serialize};
 /// What a limit is counted in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Resource {
-    /// Currencies, modes of travel, methods, commodities, designs and
-    /// recipes together.
+    /// Currencies, modes of travel, methods, commodities, designs,
+    /// recipes and ways of living together.
     Definitions,
     Actors,
     Places,
@@ -48,6 +48,8 @@ pub enum Resource {
     Things,
     Parties,
     Jobs,
+    /// Offers and bids standing in the world's markets.
+    Orders,
     /// Wakes booked on the agenda at one time.
     BookedWakes,
     /// Events produced by commands and not yet taken by the host.
@@ -71,6 +73,7 @@ impl Resource {
             Resource::Things => "things",
             Resource::Parties => "parties",
             Resource::Jobs => "jobs",
+            Resource::Orders => "offers and bids",
             Resource::BookedWakes => "booked wakes",
             Resource::PendingEvents => "events waiting to be collected",
             Resource::WakesPerAdvance => "wakes in one advance",
@@ -90,6 +93,7 @@ impl Resource {
             | Resource::Things
             | Resource::Parties
             | Resource::Jobs
+            | Resource::Orders
             | Resource::BookedWakes => "raise the limit or make the world smaller to go on",
             Resource::PendingEvents => "collect the events to go on",
             Resource::WakesPerAdvance => "advance again to carry on",
@@ -121,8 +125,8 @@ impl std::fmt::Display for Resource {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Limits {
-    /// Currencies, modes of travel, methods, commodities, designs and
-    /// recipes together.
+    /// Currencies, modes of travel, methods, commodities, designs,
+    /// recipes and ways of living together.
     pub definitions: u64,
     pub actors: u64,
     pub places: u64,
@@ -131,6 +135,8 @@ pub struct Limits {
     pub things: u64,
     pub parties: u64,
     pub jobs: u64,
+    /// Offers and bids standing in the world's markets.
+    pub orders: u64,
     /// Wakes booked on the agenda at one time.
     pub booked_wakes: u64,
     /// Events produced by commands that the host has not yet collected.
@@ -157,6 +163,9 @@ impl Default for Limits {
             things: 1_000_000,
             parties: 100_000,
             jobs: 200_000,
+            // An order with its places in the books is a few hundred
+            // bytes, so this many is about a hundred megabytes.
+            orders: 400_000,
             booked_wakes: 1_000_000,
             pending_events: 100_000,
             // Around a second of work in an unoptimized build and a
@@ -180,6 +189,7 @@ impl Limits {
             things: u64::MAX,
             parties: u64::MAX,
             jobs: u64::MAX,
+            orders: u64::MAX,
             booked_wakes: u64::MAX,
             pending_events: u64::MAX,
             wakes_per_advance: u64::MAX,
@@ -198,6 +208,7 @@ impl Limits {
             Resource::Things => self.things,
             Resource::Parties => self.parties,
             Resource::Jobs => self.jobs,
+            Resource::Orders => self.orders,
             Resource::BookedWakes => self.booked_wakes,
             Resource::PendingEvents => self.pending_events,
             Resource::WakesPerAdvance => self.wakes_per_advance,
@@ -208,15 +219,16 @@ impl Limits {
 }
 
 /// The kinds of record whose number grows while a world runs.
-const GROWS_IN_PLAY: [Resource; 4] = [
+const GROWS_IN_PLAY: [Resource; 5] = [
     Resource::Things,
     Resource::Parties,
     Resource::Jobs,
+    Resource::Orders,
     Resource::BookedWakes,
 ];
 
 /// Every kind of record a world is made of.
-const RECORDS: [Resource; 9] = [
+const RECORDS: [Resource; 10] = [
     Resource::Definitions,
     Resource::Actors,
     Resource::Places,
@@ -225,6 +237,7 @@ const RECORDS: [Resource; 9] = [
     Resource::Things,
     Resource::Parties,
     Resource::Jobs,
+    Resource::Orders,
     Resource::BookedWakes,
 ];
 
@@ -257,6 +270,7 @@ impl World {
             Resource::Things => as_count(self.things.len()),
             Resource::Parties => as_count(self.parties.len()),
             Resource::Jobs => as_count(self.jobs.len()),
+            Resource::Orders => as_count(self.orders.len()),
             Resource::BookedWakes => as_count(self.agenda.len()),
             Resource::PendingEvents => as_count(self.outbox.len()),
             Resource::WakesPerAdvance | Resource::JourneySteps | Resource::SnapshotBytes => 0,

@@ -5,8 +5,9 @@
 //! to read, not a type the engine switches on: what a place can do follows
 //! from what is actually there.
 
+use crate::agenda::WakeKey;
 use crate::ids::*;
-use crate::ledger::Money;
+use crate::ledger::{Money, Share};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
@@ -29,6 +30,10 @@ pub struct PeopleSpec {
     pub workers: u64,
     /// What one worker is paid for one day of work.
     pub wage: Money,
+    /// How they live: what they use up and shop for. `None` for people
+    /// who need nothing from anyone.
+    #[serde(default)]
+    pub living: Option<LivingId>,
 }
 
 /// The people who live at a place. They are counted, not named: a pool of
@@ -41,6 +46,23 @@ pub struct People {
     /// How many of the workers are at work right now.
     pub employed: u64,
     pub wage: Money,
+    pub living: Option<LivingId>,
+    /// The wake booked for their next shopping day, when they have a way
+    /// of living to shop for.
+    pub shops: Option<WakeKey>,
+}
+
+/// What whoever controls a place takes of the money that changes hands
+/// there. It goes to the controller of the moment, so a place that is
+/// taken pays its new holder from then on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Taxes {
+    /// Taken from what a seller is paid for goods sold here.
+    #[serde(default)]
+    pub on_sales: Share,
+    /// Taken from wages paid to the people here.
+    #[serde(default)]
+    pub on_wages: Share,
 }
 
 impl People {
@@ -62,6 +84,8 @@ pub struct PlaceSpec {
     #[serde(default)]
     pub people: Option<PeopleSpec>,
     #[serde(default)]
+    pub taxes: Taxes,
+    #[serde(default)]
     pub tags: BTreeSet<String>,
 }
 
@@ -73,5 +97,6 @@ pub struct Place {
     pub position: Position,
     pub controller: Option<ActorId>,
     pub people: Option<People>,
+    pub taxes: Taxes,
     pub tags: BTreeSet<String>,
 }

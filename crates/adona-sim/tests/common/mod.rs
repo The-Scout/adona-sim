@@ -231,6 +231,7 @@ pub fn toy_builder() -> (WorldBuilder, Toy) {
             position: Position { x, y },
             controller,
             people: None,
+            taxes: Default::default(),
             tags: tags(&[]),
         })
         .unwrap()

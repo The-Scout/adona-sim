@@ -434,6 +434,10 @@ impl World {
         if let Some((bill, to)) = plan.wages {
             let from = self.actor(operator)?.treasury;
             self.pay(from, to, bill, Reason::Wages { job })?;
+            // Whoever controls the place takes its share of what the
+            // people were just paid.
+            let share = self.place(place)?.taxes.on_wages;
+            self.levy(place, to, bill, share)?;
         }
         let wake = self.book(takes, Wake::Job(job))?;
         Ok(Run {

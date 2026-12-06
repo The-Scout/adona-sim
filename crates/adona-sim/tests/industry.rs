@@ -220,7 +220,9 @@ fn town_builder(workers: u64, coin: i64) -> (WorldBuilder, Town) {
                 households: villagers,
                 workers,
                 wage: Money(WAGE),
+                living: None,
             }),
+            taxes: Default::default(),
             tags: tags(&[]),
         })
         .unwrap();
@@ -675,7 +677,9 @@ fn people_working_their_own_ground_pay_themselves_nothing() {
                 households: town.villagers,
                 workers: 10,
                 wage: Money(WAGE),
+                living: None,
             }),
+            taxes: Default::default(),
             tags: tags(&[]),
         })
         .unwrap();

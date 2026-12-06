@@ -6,9 +6,9 @@
 //! those are separate facts: goods can sit in someone else's truck.
 //!
 //! A holder is a spot on the map, a party on the move, the inside of a
-//! container, or a slot on another object. Parts in slots and cargo in
-//! containers nest, so where a thing "is" is found by walking outwards to
-//! the place or party that holds it all.
+//! container, a slot on another object, or a place's market stalls. Parts
+//! in slots and cargo in containers nest, so where a thing "is" is found by
+//! walking outwards to the place, party or stall that holds it all.
 //!
 //! Two rules keep the number of records tied to how much actually exists
 //! rather than to how long the world has been running:
@@ -42,13 +42,18 @@ pub enum Holder {
     Inside(ThingId),
     /// A part fitted to a numbered slot of a host object.
     Fitted { host: ThingId, slot: u16 },
+    /// Set out for sale at a place. Still its owner's and still at the
+    /// place, but spoken for: it stays put until it is sold or the offer
+    /// is withdrawn. Keeping this apart from goods lying loose is what
+    /// stops the same goods being sold twice, or used up while on offer.
+    Stall(PlaceId),
 }
 
 impl Holder {
     /// The object this holder is part of, when it is one.
     pub fn host(self) -> Option<ThingId> {
         match self {
-            Holder::Place(_) | Holder::Party(_) => None,
+            Holder::Place(_) | Holder::Party(_) | Holder::Stall(_) => None,
             Holder::Inside(host) | Holder::Fitted { host, .. } => Some(host),
         }
     }
@@ -324,8 +329,8 @@ impl Things {
         self.at(Holder::Inside(host)).next().is_some() || self.parts(host).next().is_some()
     }
 
-    /// The outermost holder: the place or party that `holder` is ultimately
-    /// with, found by walking out through containers and hosts.
+    /// The outermost holder: the place, party or stall that `holder` is
+    /// ultimately with, found by walking out through containers and hosts.
     pub fn site(&self, holder: Holder) -> Result<Holder, SimError> {
         let mut current = holder;
         // A chain longer than the number of things can only be a loop.

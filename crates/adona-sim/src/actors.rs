@@ -28,4 +28,9 @@ pub struct Actor {
     pub tags: BTreeSet<String>,
     /// The account its ordinary income and spending go through.
     pub treasury: AccountId,
+    /// Money set aside against the bids it has standing, kept apart from
+    /// the treasury so it cannot be spent twice. Opened the first time
+    /// the actor leaves a bid standing.
+    #[serde(default)]
+    pub held: Option<AccountId>,
 }

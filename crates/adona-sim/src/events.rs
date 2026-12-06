@@ -10,10 +10,12 @@
 //! what lets an archive answer "where did this come from?" long after the
 //! thing itself is gone.
 
-use crate::catalog::Speed;
+use crate::catalog::{Grade, Speed};
 use crate::ids::*;
 use crate::industry::JobEnd;
 use crate::ledger::Money;
+use crate::market::{Closing, Order, Ware};
+use crate::places::Taxes;
 use crate::routes::Distance;
 use crate::things::{Holder, Thing};
 use crate::time::SimTime;
@@ -34,6 +36,14 @@ pub enum Reason {
     Payment,
     /// An operator paid the workers of one run of a job.
     Wages { job: JobId },
+    /// A buyer paid a seller for goods that changed hands at this place.
+    Purchase { place: PlaceId },
+    /// A bidder's money was set aside against a bid left standing.
+    BidHeld { order: OrderId },
+    /// Money set aside against a bid went back to the bidder's treasury.
+    BidReleased { order: OrderId },
+    /// Whoever controls this place took its share.
+    Tax { place: PlaceId },
 }
 
 /// Why goods left play.
@@ -45,6 +55,8 @@ pub enum Ending {
     Destroyed,
     /// A run of this job used them up.
     Consumed { job: JobId },
+    /// The people of this place used them up in the course of living.
+    Used { place: PlaceId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +131,40 @@ pub enum EventKind {
         job: JobId,
         facility: ThingId,
         why: JobEnd,
+    },
+    /// An offer or a bid was left standing at a place. Carried whole, so
+    /// that a listener need not ask the world what it was.
+    OrderPlaced {
+        order: Order,
+    },
+    /// Goods changed hands at a place. `resting` is the order that was
+    /// already standing; its price is the price paid.
+    Traded {
+        place: PlaceId,
+        ware: Ware,
+        grade: Grade,
+        quantity: u64,
+        /// For each unit.
+        price: Money,
+        seller: ActorId,
+        buyer: ActorId,
+        resting: OrderId,
+    },
+    OrderClosed {
+        order: OrderId,
+        why: Closing,
+    },
+    /// The people of a place had less of something than they use.
+    WentShort {
+        place: PlaceId,
+        commodity: CommodityId,
+        wanted: u64,
+        got: u64,
+    },
+    /// The controller of a place changed what it takes.
+    TaxesSet {
+        place: PlaceId,
+        taxes: Taxes,
     },
     PartyFormed {
         party: PartyId,

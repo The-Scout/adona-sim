@@ -2,10 +2,12 @@
 //!
 //! A quarry, a town and one road between them. A haulier owns the quarry
 //! face, pays the people who live there to cut stone, drives each day's
-//! stone to town and sells it there. Nothing here is from any particular
-//! game; it exists to show the core doing its job where it can be read:
-//! goods that are dug by paid hands, loaded, carried, sold and paid for,
-//! with a truck that is somewhere on the road while it travels.
+//! stone to town and sells it at the town's market, where the townsfolk
+//! have a bid standing and take a tenth of every sale in dues. Nothing
+//! here is from any particular game; it exists to show the core doing its
+//! job where it can be read: goods that are dug by paid hands, loaded,
+//! carried, sold and paid for, with a truck that is somewhere on the road
+//! while it travels.
 //!
 //! Run with `cargo run --example haul -p adona-sim`. It prints to the
 //! terminal and writes nothing to disk.
@@ -18,12 +20,16 @@ use adona_sim::catalog::{
 use adona_sim::deposits::DepositSpec;
 use adona_sim::events::{Event, EventKind, Reason};
 use adona_sim::industry::Repeat;
-use adona_sim::ledger::Money;
-use adona_sim::places::{PeopleSpec, PlaceSpec, Position};
+use adona_sim::ledger::{Money, Share};
+use adona_sim::market::Ware;
+use adona_sim::places::{PeopleSpec, PlaceSpec, Position, Taxes};
 use adona_sim::routes::{Distance, RouteSpec, Step};
 use adona_sim::things::{Holder, Origin};
 use adona_sim::time::{Calendar, SimTime, Span};
 use adona_sim::{Action, Command, Receipt, SimError, World, WorldBuilder};
+
+/// What the town bids for a kilo of stone, in coin.
+const BID: i64 = 2;
 
 const HOUR: u64 = 3_600;
 const DAY: u64 = 24 * HOUR;
@@ -57,9 +63,24 @@ fn narrate(world: &World, events: Vec<Event>) {
                 reason: Reason::Wages { .. },
                 ..
             } => format!("the haulier pays the quarry hands {amount} coin for the day ahead"),
-            EventKind::MoneyMoved { amount, .. } => {
-                format!("the town pays {amount} coin for the stone")
-            }
+            EventKind::MoneyMoved {
+                amount,
+                reason: Reason::BidHeld { .. },
+                ..
+            } => format!("the townsfolk set {amount} coin aside behind a bid for stone"),
+            EventKind::Traded {
+                quantity, price, ..
+            } => format!("the town's bid takes {quantity} kg of stone at {price} coin a kilo"),
+            EventKind::MoneyMoved {
+                amount,
+                reason: Reason::Purchase { .. },
+                ..
+            } => format!("the haulier is paid {amount} coin for it out of what was set aside"),
+            EventKind::MoneyMoved {
+                amount,
+                reason: Reason::Tax { .. },
+                ..
+            } => format!("the town takes {amount} coin of that in market dues"),
             EventKind::DepositExhausted { .. } => {
                 "the last of the stone is cut loose from the face".to_string()
             }
@@ -132,21 +153,28 @@ fn main() -> Result<(), SimError> {
     let townsfolk = b.actor(actor("townsfolk", "the townsfolk"))?;
     let hands = b.actor(actor("hands", "the quarry hands"))?;
     b.issue(haulier, Money(200))?;
-    b.issue(townsfolk, Money(5_000))?;
+    b.issue(townsfolk, Money(30_000))?;
 
-    let place = |key: &str, name: &str, x: i64, controller, people| PlaceSpec {
+    let place = |key: &str, name: &str, x: i64, controller, people, taxes| PlaceSpec {
         key: key.into(),
         name: name.into(),
         position: Position { x, y: 0 },
         controller,
         people,
+        taxes,
         tags: Default::default(),
+    };
+    // Whoever holds the town takes a tenth of what is sold there.
+    let market_dues = Taxes {
+        on_sales: Share(1_000),
+        on_wages: Share::NONE,
     };
     // Eight people live by the quarry and work for three coin a day each.
     let living_there = PeopleSpec {
         households: hands,
         workers: 8,
         wage: Money(3),
+        living: None,
     };
     let quarry = b.place(place(
         "quarry",
@@ -154,8 +182,16 @@ fn main() -> Result<(), SimError> {
         0,
         Some(haulier),
         Some(living_there),
+        Taxes::default(),
     ))?;
-    let town = b.place(place("town", "the town", 90_000, Some(townsfolk), None))?;
+    let town = b.place(place(
+        "town",
+        "the town",
+        90_000,
+        Some(townsfolk),
+        None,
+        market_dues,
+    ))?;
     let the_road = b.route(RouteSpec {
         key: "quarry-town".into(),
         a: quarry,
@@ -193,6 +229,21 @@ fn main() -> Result<(), SimError> {
             facility: workings,
             recipe: cut_stone,
             repeat: Repeat::WhileSupplied,
+        },
+    )?;
+
+    // The town wants stone and says so once: a bid for twelve tonnes,
+    // with the money for all of it set aside. Nobody has to be asked
+    // again; whoever brings stone is paid from it.
+    act(
+        &mut world,
+        townsfolk,
+        Action::Bid {
+            place: town,
+            ware: Ware::Goods(stone),
+            at_least: Grade(0),
+            quantity: 12_000,
+            price: Money(BID),
         },
     )?;
 
@@ -241,14 +292,16 @@ fn main() -> Result<(), SimError> {
             );
         }
 
-        // 12:00: in town. Unload, sell at one coin per ten kilos, head home.
+        // 12:00: in town. Unload, offer the stone for whatever it will
+        // fetch, head home. The town's bid is standing, so it sells at
+        // once at what the town bid.
         world.advance(SimTime(day * DAY + 12 * HOUR), &mut events)?;
         let aboard: Vec<_> = world
             .things()
             .at(Holder::Inside(truck))
-            .map(|cargo| (cargo.id, cargo.quantity()))
+            .map(|cargo| cargo.id)
             .collect();
-        for (cargo, quantity) in aboard {
+        for cargo in aboard {
             let Receipt::Thing(unloaded) = act(
                 &mut world,
                 haulier,
@@ -263,19 +316,10 @@ fn main() -> Result<(), SimError> {
             act(
                 &mut world,
                 haulier,
-                Action::Give {
+                Action::Offer {
                     thing: unloaded,
                     quantity: None,
-                    to: townsfolk,
-                },
-            )?;
-            let price = Money(i64::try_from(quantity / 10).unwrap_or(i64::MAX));
-            act(
-                &mut world,
-                townsfolk,
-                Action::Pay {
-                    to: haulier,
-                    amount: price,
+                    price: Money(1),
                 },
             )?;
         }
@@ -319,6 +363,10 @@ fn main() -> Result<(), SimError> {
     println!(
         "  the townsfolk's treasury:              {} coin",
         world.funds(townsfolk)?
+    );
+    println!(
+        "  still set aside behind the town's bid: {} coin",
+        world.held(townsfolk)?
     );
     println!(
         "  the quarry hands' savings:             {} coin",

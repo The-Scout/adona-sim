@@ -18,6 +18,16 @@
 //!   no recipe may turn out more matter than it took in. The people who do
 //!   the work live somewhere and are paid for it. See [`industry`],
 //!   [`deposits`] and [`chain`].
+//! - **A market shows only what can be had from it.** An offer sets real
+//!   goods aside and a bid sets real money aside, so nothing is sold twice
+//!   and nothing is bought on credit. Prices are whatever those with goods
+//!   and those with money ask and bid. Buying changes the owner and
+//!   nothing else: the goods stay where they are until something carries
+//!   them. See [`market`].
+//! - **Money goes round.** The people of a place spend what they earn on
+//!   what they need, and go short when it is not there. Whoever controls
+//!   a place takes a share of the sales and wages paid in it. Nobody's
+//!   treasury is topped up from nowhere. See [`households`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -53,10 +63,12 @@ pub mod deposits;
 pub mod dice;
 pub mod error;
 pub mod events;
+pub mod households;
 pub mod ids;
 pub mod industry;
 pub mod ledger;
 pub mod limits;
+pub mod market;
 mod pairs;
 pub mod parties;
 pub mod places;

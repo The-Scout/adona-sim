@@ -11,9 +11,15 @@
 //! uses up and what it makes, and it has to balance: what comes out may
 //! not weigh more than what went in. Matter is not created by a typing
 //! mistake in a data file.
+//!
+//! So is a way of living: what a thousand people use up between one
+//! shopping day and the next, and how much of their savings they will put
+//! up to get it. Which goods those are, and how often people shop, is the
+//! scenario's to say.
 
 use crate::check::{Rule, Violation};
 use crate::ids::*;
+use crate::ledger::Share;
 use crate::time::Span;
 use crate::SimError;
 use serde::{Deserialize, Serialize};
@@ -152,6 +158,42 @@ pub struct Recipe {
     pub spec: RecipeSpec,
 }
 
+/// Something a people use up as they live.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Need {
+    pub commodity: CommodityId,
+    /// The lowest grade that will do.
+    #[serde(default)]
+    pub at_least: Grade,
+    /// Units a thousand people use between one shopping day and the next.
+    pub per_thousand: u64,
+    /// How much of what they are prepared to spend goes on this need,
+    /// relative to their other needs. A need weighted 3 gets three times
+    /// the money of a need weighted 1.
+    pub weight: u32,
+}
+
+/// How a people live. Shared between every place whose people live this
+/// way, so a scenario describes it once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LivingSpec {
+    pub key: String,
+    pub name: String,
+    pub needs: Vec<Need>,
+    /// How long from one shopping day to the next.
+    pub every: Span,
+    /// How much of their savings the households will put up on one
+    /// shopping day. Less than all of it means they keep something back
+    /// for a dearer day.
+    pub spends: Share,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Living {
+    pub id: LivingId,
+    pub spec: LivingSpec,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommoditySpec {
     pub key: String,
@@ -219,6 +261,8 @@ pub struct Catalog {
     method_keys: BTreeMap<String, MethodId>,
     recipes: BTreeMap<RecipeId, Recipe>,
     recipe_keys: BTreeMap<String, RecipeId>,
+    livings: BTreeMap<LivingId, Living>,
+    living_keys: BTreeMap<String, LivingId>,
 }
 
 impl Catalog {
@@ -244,6 +288,7 @@ impl Catalog {
             .saturating_add(self.modes.len())
             .saturating_add(self.methods.len())
             .saturating_add(self.recipes.len())
+            .saturating_add(self.livings.len())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -296,6 +341,63 @@ impl Catalog {
 
     pub fn recipes(&self) -> impl Iterator<Item = &Recipe> {
         self.recipes.values()
+    }
+
+    pub fn living(&self, id: LivingId) -> Result<&Living, SimError> {
+        self.livings.get(&id).ok_or(SimError::UnknownLiving(id))
+    }
+
+    pub fn living_by_key(&self, key: &str) -> Option<LivingId> {
+        self.living_keys.get(key).copied()
+    }
+
+    pub fn livings(&self) -> impl Iterator<Item = &Living> {
+        self.livings.values()
+    }
+
+    /// What is wrong with a way of living, if anything is. Asked when one
+    /// is defined and again by the consistency check.
+    fn living_fault(&self, spec: &LivingSpec) -> Option<&'static str> {
+        if spec.needs.is_empty() {
+            return Some("a way of living must need something");
+        }
+        if spec.every.is_zero() {
+            return Some("shopping days must be a positive time apart");
+        }
+        if spec.spends == Share::NONE || !spec.spends.is_valid() {
+            return Some(
+                "households must be prepared to spend some of their savings, and no more than all",
+            );
+        }
+        let mut seen = BTreeSet::new();
+        for need in &spec.needs {
+            if self.commodity(need.commodity).is_err() {
+                return Some("a need names a commodity that is not defined");
+            }
+            if need.per_thousand == 0 || need.weight == 0 {
+                return Some("a need's quantity and weight must be above zero");
+            }
+            if !seen.insert(need.commodity) {
+                return Some("a way of living lists the same commodity twice");
+            }
+        }
+        None
+    }
+
+    pub(crate) fn add_living(&mut self, id: LivingId, spec: LivingSpec) -> Result<(), SimError> {
+        if spec.key.is_empty() {
+            return Err(SimError::InvalidDefinition("a way of living needs a key"));
+        }
+        if self.living_keys.contains_key(&spec.key) {
+            return Err(SimError::DuplicateKey(spec.key));
+        }
+        if let Some(fault) = self.living_fault(&spec) {
+            return Err(SimError::InvalidDefinition(fault));
+        }
+        // Same reason for the clone as in `add_commodity`.
+        self.living_keys.insert(spec.key.clone(), id);
+        self.livings.insert(id, Living { id, spec });
+        Ok(())
     }
 
     pub(crate) fn add_method(&mut self, id: MethodId, spec: MethodSpec) -> Result<(), SimError> {
@@ -474,6 +576,23 @@ impl Catalog {
     }
 
     pub(crate) fn find_violations(&self, out: &mut Vec<Violation>) {
+        for living in self.livings.values() {
+            if self.living_keys.get(&living.spec.key) != Some(&living.id) {
+                out.push(Violation::new(
+                    Rule::IndexesAgree,
+                    format!(
+                        "key {:?} does not lead back to {}",
+                        living.spec.key, living.id
+                    ),
+                ));
+            }
+            if let Some(fault) = self.living_fault(&living.spec) {
+                out.push(Violation::new(
+                    Rule::ReferencesResolve,
+                    format!("{}: {fault}", living.id),
+                ));
+            }
+        }
         for commodity in self.commodities.values() {
             if self.commodity_keys.get(&commodity.spec.key) != Some(&commodity.id) {
                 out.push(Violation::new(

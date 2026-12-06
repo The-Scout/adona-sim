@@ -50,6 +50,37 @@ impl std::fmt::Display for Money {
     }
 }
 
+/// A share of something, in parts per ten thousand: 250 is two and a half
+/// per cent. Whole numbers only, like everything else, so that a tax or a
+/// budget comes to the same amount on every machine.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct Share(pub u16);
+
+impl Share {
+    pub const NONE: Share = Share(0);
+    pub const ALL: Share = Share(10_000);
+
+    /// A share cannot be more than the whole.
+    pub fn is_valid(self) -> bool {
+        self <= Share::ALL
+    }
+
+    /// This share of `amount`, rounded down, so that the shares taken from
+    /// a sum can never add up to more than the sum.
+    pub fn of(self, amount: Money) -> Money {
+        // An i64 times a u16 always fits in an i128, and the quotient is
+        // no larger than `amount` for any valid share. A share over the
+        // whole is refused wherever one is accepted; should one get here
+        // anyway it is treated as the whole rather than trusted.
+        let parts = i128::from(self.0.min(Share::ALL.0));
+        let scaled = i128::from(amount.0) * parts / i128::from(Share::ALL.0);
+        Money(i64::try_from(scaled).unwrap_or(amount.0))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Currency {
     pub id: CurrencyId,

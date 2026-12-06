@@ -62,6 +62,7 @@ fn a_scenario_too_large_for_its_limits_is_refused_as_it_loads() {
         position: Position { x: 1, y: 1 },
         controller: None,
         people: None,
+        taxes: Default::default(),
         tags: tags(&[]),
     });
     assert_eq!(

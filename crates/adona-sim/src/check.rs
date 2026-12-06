@@ -41,6 +41,14 @@ pub enum Rule {
     /// The workers a place counts as employed are exactly the workers its
     /// jobs are keeping busy, and never more than live there.
     PeopleAreAccountedFor,
+    /// Every offer has its goods set aside and every bid has its money set
+    /// aside: what stands on a place's stalls is exactly what the open
+    /// offers there add up to, and what an actor holds back is exactly
+    /// what its open bids could cost.
+    OrdersAreBacked,
+    /// No bid is left standing beside an offer from someone else that it
+    /// could have taken.
+    BooksAreSettled,
     /// Every waiting process has exactly one wake booked, and every booked
     /// wake has a process waiting for it, none of them in the past.
     AgendaMatchesProcesses,

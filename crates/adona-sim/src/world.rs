@@ -34,8 +34,9 @@ use crate::dice::Dice;
 use crate::events::{Discard, Ending, Event, EventKind, EventSink, Reason};
 use crate::ids::*;
 use crate::industry::Job;
-use crate::ledger::{Ledger, Money};
+use crate::ledger::{Ledger, Money, Share};
 use crate::limits::{Limits, Resource};
+use crate::market::{Book, Order, Stand};
 use crate::parties::Party;
 use crate::places::{People, Place, PlaceSpec};
 use crate::routes::Route;
@@ -53,6 +54,9 @@ pub enum Wake {
     Arrival(PartyId),
     /// The run a job has in progress finishes.
     Job(JobId),
+    /// The people of a place use up what the day takes and shop for the
+    /// next.
+    Shopping(PlaceId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -85,6 +89,12 @@ pub struct World {
     pub(crate) jobs: BTreeMap<JobId, Job>,
     /// Which jobs each facility has going. Derived from `jobs`.
     pub(crate) jobs_at: BTreeMap<ThingId, BTreeSet<JobId>>,
+    pub(crate) orders: BTreeMap<OrderId, Order>,
+    /// The orders arranged for matching. Derived from `orders`.
+    #[serde(with = "crate::pairs")]
+    pub(crate) books: BTreeMap<Stand, Book>,
+    /// Which orders each actor has standing. Derived from `orders`.
+    pub(crate) orders_by: BTreeMap<ActorId, BTreeSet<OrderId>>,
     pub(crate) agenda: Agenda<Wake>,
     /// How big and busy this world may get on this machine. Not part of
     /// the state for the same reason as the outbox: see [`crate::limits`].
@@ -122,6 +132,9 @@ impl World {
             things: Things::default(),
             jobs: BTreeMap::new(),
             jobs_at: BTreeMap::new(),
+            orders: BTreeMap::new(),
+            books: BTreeMap::new(),
+            orders_by: BTreeMap::new(),
             agenda: Agenda::default(),
             limits: Limits::default(),
             outbox: Vec::new(),
@@ -308,6 +321,7 @@ impl World {
         match wake {
             Wake::Arrival(party) => self.run_arrival(party, key),
             Wake::Job(job) => self.finish_run(job, key),
+            Wake::Shopping(place) => self.run_shopping(place, key),
         }
     }
 
@@ -364,6 +378,32 @@ impl World {
         Ok(())
     }
 
+    /// Takes the controller's share of `amount`, which `payer` has just
+    /// been paid at `place`. Nothing moves where nobody is in control,
+    /// where the share comes to nothing, or where the controller is the
+    /// one who was paid. A controller only taxes money in the currency its
+    /// own treasury is kept in.
+    pub(crate) fn levy(
+        &mut self,
+        place: PlaceId,
+        payer: AccountId,
+        amount: Money,
+        share: Share,
+    ) -> Result<(), SimError> {
+        let Some(controller) = self.place(place)?.controller else {
+            return Ok(());
+        };
+        let to = self.actor(controller)?.treasury;
+        let tax = share.of(amount);
+        if !tax.is_positive() || to == payer {
+            return Ok(());
+        }
+        if self.ledger.account(to)?.currency != self.ledger.account(payer)?.currency {
+            return Ok(());
+        }
+        self.pay(payer, to, tax, Reason::Tax { place })
+    }
+
     // ----- Mechanics: definitions ---------------------------------------
 
     pub(crate) fn add_actor(&mut self, spec: ActorSpec) -> Result<ActorId, SimError> {
@@ -387,6 +427,7 @@ impl World {
                 name: spec.name,
                 tags: spec.tags,
                 treasury,
+                held: None,
             },
         );
         Ok(id)
@@ -402,6 +443,11 @@ impl World {
         if let Some(controller) = spec.controller {
             self.actor(controller)?;
         }
+        if !spec.taxes.on_sales.is_valid() || !spec.taxes.on_wages.is_valid() {
+            return Err(SimError::InvalidDefinition(
+                "a tax cannot take more than the whole",
+            ));
+        }
         let people = match spec.people {
             Some(people) => {
                 self.actor(people.households)?;
@@ -413,8 +459,16 @@ impl World {
                     workers: people.workers,
                     employed: 0,
                     wage: people.wage,
+                    living: people.living,
+                    shops: None,
                 })
             }
+            None => None,
+        };
+        // Looked up before the place exists, so that a bad reference
+        // leaves nothing half-made.
+        let shops_every = match people.and_then(|people| people.living) {
+            Some(living) => Some(self.catalog.living(living)?.spec.every),
             None => None,
         };
         let id = PlaceId(self.ids.take()?);
@@ -429,9 +483,13 @@ impl World {
                 position: spec.position,
                 controller: spec.controller,
                 people,
+                taxes: spec.taxes,
                 tags: spec.tags,
             },
         );
+        if let Some(every) = shops_every {
+            self.book_shopping(id, every)?;
+        }
         Ok(id)
     }
 
@@ -449,7 +507,7 @@ impl World {
         load_already_counted: bool,
     ) -> Result<(), SimError> {
         match holder {
-            Holder::Place(place) => {
+            Holder::Place(place) | Holder::Stall(place) => {
                 self.place(place)?;
             }
             Holder::Party(party) => {
@@ -656,6 +714,8 @@ impl World {
         self.find_deposit_violations(&mut out);
         self.find_party_violations(&mut out, &mut waiting);
         self.find_industry_violations(&mut out, &mut waiting);
+        self.find_market_violations(&mut out);
+        self.find_household_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(
@@ -715,6 +775,22 @@ impl World {
             }
         }
         for account in self.ledger.accounts() {
+            // An account nobody's record leads to is money nobody can
+            // reach.
+            let reachable = self.actors.get(&account.holder).is_some_and(|actor| {
+                actor.treasury == account.id || actor.held == Some(account.id)
+            });
+            if !reachable {
+                out.push(Violation::new(
+                    Rule::ReferencesResolve,
+                    format!(
+                        "{} is neither its holder's treasury nor its held money",
+                        account.id
+                    ),
+                ));
+            }
+        }
+        for account in self.ledger.accounts() {
             claim(account.id.0, account.id.to_string(), out);
             if !self.actors.contains_key(&account.holder) {
                 out.push(Violation::new(
@@ -764,6 +840,12 @@ impl World {
         for job in self.jobs.values() {
             claim(job.id.0, job.id.to_string(), out);
         }
+        for living in self.catalog.livings() {
+            claim(living.id.0, living.id.to_string(), out);
+        }
+        for order in self.orders.values() {
+            claim(order.id.0, order.id.to_string(), out);
+        }
         for route in self.routes.values() {
             claim(route.id.0, route.id.to_string(), out);
         }
@@ -786,7 +868,7 @@ impl World {
                     format!("{} is owned by unknown {}", thing.id, thing.owner),
                 ));
             }
-            if let Holder::Place(place) = thing.holder {
+            if let Holder::Place(place) | Holder::Stall(place) = thing.holder {
                 if !self.places.contains_key(&place) {
                     out.push(Violation::new(
                         Rule::ThingsAreSomewhere,

@@ -28,6 +28,8 @@ pub enum SimError {
     UnknownMethod(MethodId),
     UnknownRecipe(RecipeId),
     UnknownJob(JobId),
+    UnknownOrder(OrderId),
+    UnknownLiving(LivingId),
 
     /// A definition was rejected; the text says which rule it broke.
     InvalidDefinition(&'static str),
@@ -137,6 +139,16 @@ pub enum SimError {
         recipe: RecipeId,
         shortage: Shortage,
     },
+    /// An offer or a bid needs a price above zero for each unit.
+    NoPrice,
+    /// The order is another actor's to withdraw.
+    NotYourOrder {
+        actor: ActorId,
+        order: OrderId,
+    },
+    /// The thing is set out for sale, or is part of something that is.
+    /// The offer must be withdrawn before anything else is done with it.
+    OnOffer(ThingId),
     /// A limit was reached and the simulation stopped rather than grow or
     /// run on past it. The world is intact and nothing is lost: deal with
     /// the limit and carry on. See [`crate::limits`].
@@ -177,6 +189,8 @@ impl std::fmt::Display for SimError {
             UnknownMethod(id) => write!(f, "unknown {id}"),
             UnknownRecipe(id) => write!(f, "unknown {id}"),
             UnknownJob(id) => write!(f, "unknown {id}"),
+            UnknownOrder(id) => write!(f, "unknown {id}"),
+            UnknownLiving(id) => write!(f, "unknown {id}"),
             InvalidDefinition(rule) => write!(f, "invalid definition: {rule}"),
             DuplicateKey(key) => write!(f, "the key {key:?} is already in use"),
             NotOwner { actor, thing } => write!(f, "{actor} does not own {thing}"),
@@ -229,6 +243,12 @@ impl std::fmt::Display for SimError {
                 write!(f, "{facility} has no line free for {method}")
             }
             CannotRun { recipe, shortage } => write!(f, "{recipe} cannot run: {shortage}"),
+            NoPrice => write!(f, "an offer or a bid needs a price above zero"),
+            NotYourOrder { actor, order } => write!(f, "{order} is not {actor}'s to withdraw"),
+            OnOffer(id) => write!(
+                f,
+                "{id} is set out for sale; withdraw the offer before doing anything else with it"
+            ),
             LimitReached { what, count, limit } => {
                 write!(f, "{}", what.stop_message(*count, *limit))
             }

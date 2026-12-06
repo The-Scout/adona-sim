@@ -16,13 +16,16 @@
 //! which limit, rather than being loaded until memory runs out.
 
 use crate::actors::ActorSpec;
-use crate::catalog::{CommoditySpec, DesignSpec, Grade, MethodSpec, ModeSpec, RecipeSpec};
+use crate::catalog::{
+    CommoditySpec, DesignSpec, Grade, LivingSpec, MethodSpec, ModeSpec, RecipeSpec,
+};
 use crate::deposits::DepositSpec;
 use crate::events::EventKind;
 use crate::ids::*;
 use crate::industry::Repeat;
 use crate::ledger::Money;
 use crate::limits::{Limits, Resource};
+use crate::market::{Placed, Terms};
 use crate::places::PlaceSpec;
 use crate::routes::RouteSpec;
 use crate::things::{Body, Holder, Origin};
@@ -77,6 +80,14 @@ impl WorldBuilder {
         Ok(id)
     }
 
+    /// The commodities a way of living needs must already be defined.
+    pub fn living(&mut self, spec: LivingSpec) -> Result<LivingId, SimError> {
+        self.world.room_for(Resource::Definitions)?;
+        let id = LivingId(self.world.ids.take()?);
+        self.world.catalog.add_living(id, spec)?;
+        Ok(id)
+    }
+
     pub fn commodity(&mut self, spec: CommoditySpec) -> Result<CommodityId, SimError> {
         self.world.room_for(Resource::Definitions)?;
         let id = CommodityId(self.world.ids.take()?);
@@ -104,8 +115,13 @@ impl WorldBuilder {
         self.world.add_actor(spec)
     }
 
+    /// People with a way of living start with their first shopping day
+    /// booked.
     pub fn place(&mut self, spec: PlaceSpec) -> Result<PlaceId, SimError> {
         self.world.room_for(Resource::Places)?;
+        if spec.people.is_some_and(|people| people.living.is_some()) {
+            self.world.room_for(Resource::BookedWakes)?;
+        }
         self.world.add_place(spec)
     }
 
@@ -189,6 +205,28 @@ impl WorldBuilder {
         self.world.room_for(Resource::Jobs)?;
         self.world.room_for(Resource::BookedWakes)?;
         self.world.start_job(operator, facility, recipe, repeat)
+    }
+
+    /// Starts the scenario with goods already set out for sale by their
+    /// owner, at the place where they lie.
+    pub fn offer(
+        &mut self,
+        thing: ThingId,
+        quantity: Option<u64>,
+        price: Money,
+    ) -> Result<Placed, SimError> {
+        let owner = self.world.things().get(thing)?.owner;
+        self.world.room_for(Resource::Orders)?;
+        self.world.room_for(Resource::Things)?;
+        self.world.offer(owner, thing, quantity, price)
+    }
+
+    /// Starts the scenario with a bid already standing. The bidder's
+    /// money must already have been issued.
+    pub fn bid(&mut self, actor: ActorId, terms: Terms) -> Result<Placed, SimError> {
+        self.world.room_for(Resource::Orders)?;
+        self.world.room_for(Resource::Things)?;
+        self.world.bid(actor, terms, false)
     }
 
     /// Finishes the build. Fails if the starting situation breaks any of the

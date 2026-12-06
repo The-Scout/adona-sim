@@ -92,6 +92,16 @@ define_id!(
     /// A facility's standing order to run a recipe.
     JobId
 );
+define_id!(
+    /// An offer to sell or a bid to buy, standing at a place until it is
+    /// met or withdrawn.
+    OrderId
+);
+define_id!(
+    /// A definition of how a people live: what they use up, and how they
+    /// shop for it.
+    LivingId
+);
 
 /// The world's single id counter.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
