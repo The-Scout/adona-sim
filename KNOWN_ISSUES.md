@@ -72,8 +72,10 @@ runs on `crates/adona-sim-legacy`.
   stewards carry on as far as the rules let them: they can no longer dig
   the ground.
 - A scenario can put a garrison on ground that is nobody's, and that
-  ground is then its owner's from the start. Building on free ground does
-  not claim it yet, because nothing can be built yet.
+  ground is then its owner's from the start. Works set to work on free
+  ground take it too, but works cannot be put up on the spot: they are
+  made where there is something to make them and carted in, and nobody
+  yet decides to do that.
 - Being at war does not stop two actors trading with each other or using
   the same road, and parties of enemies pass each other untouched.
 - Goods move between places only by hand or on a round that somebody set

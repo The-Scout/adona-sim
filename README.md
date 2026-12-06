@@ -126,7 +126,8 @@ The first piece of war is in: who is at war, and how ground changes
 hands. Each actor says for itself whether it is hostile to another, and
 two are at war while either is, so one can start a war and it takes both
 to end it. A party can be told to hold the place it stands at. Ground that
-is nobody's goes to the first to hold it. Ground that is someone's goes to
+is nobody's goes to the first to hold it, or the first to set works to
+work on it. Ground that is someone's goes to
 an enemy who holds it unopposed for a time the scenario sets; the owner
 holding it too, or a second enemy turning up, stops the clock, and a claim
 that is interrupted starts again from nothing. Taking a place changes who

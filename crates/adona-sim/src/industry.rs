@@ -14,6 +14,11 @@
 //! Nothing appears from nowhere and nothing is free. A run that cannot be
 //! supplied, staffed or paid for does not start.
 //!
+//! Only whoever controls a place may take anything out of its ground.
+//! Ground that is nobody's becomes the operator's when a run starts on
+//! it, where the world's rules let ground change hands at all: the first
+//! to build has it, as the first to hold it would.
+//!
 //! A job repeats without further orders: when a run finishes, the next one
 //! starts at once if everything it needs is there. When something is
 //! missing the job ends and says what was missing. It does not wait and
@@ -307,7 +312,9 @@ impl World {
                     commodity,
                     quantity,
                 } => {
-                    if self.place(place)?.controller != Some(operator) {
+                    // Ground the run itself would make the operator's
+                    // counts as the operator's for planning it.
+                    if self.place(place)?.controller != Some(operator) && !self.can_settle(place)? {
                         return Ok(Err(Shortage::NotInControl));
                     }
                     let mut needed = quantity;
@@ -414,6 +421,12 @@ impl World {
         takes: Span,
         plan: Plan,
     ) -> Result<Run, SimError> {
+        // Works set to work on ground that is nobody's make it their
+        // operator's. Done first, so that the run digs, hires and pays
+        // on ground that already is.
+        if self.can_settle(place)? {
+            self.take_place(place, operator)?;
+        }
         for (thing, quantity) in plan.takes {
             self.remove(thing, quantity, Ending::Consumed { job })?;
         }

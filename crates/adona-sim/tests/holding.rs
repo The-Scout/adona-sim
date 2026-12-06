@@ -5,10 +5,11 @@ mod common;
 
 use adona_sim::actors::ActorSpec;
 use adona_sim::catalog::Grade;
+use adona_sim::deposits::DepositSpec;
 use adona_sim::events::{Event, EventKind};
 use adona_sim::holding::ClaimEnd;
 use adona_sim::ids::*;
-use adona_sim::industry::{JobEnd, Shortage};
+use adona_sim::industry::{JobEnd, Repeat, Shortage};
 use adona_sim::limits::{Limits, Resource};
 use adona_sim::rules::Rules;
 use adona_sim::things::Holder;
@@ -694,4 +695,69 @@ fn a_claim_restores_exactly_part_way_through() {
     assert_eq!(restored.rules(), saved.rules());
     restored.advance_to(SimTime(5 * DAY)).unwrap();
     assert_eq!(restored.digest().unwrap(), straight.digest().unwrap());
+}
+
+#[test]
+fn works_set_to_work_on_ground_that_is_nobodys_take_it() {
+    // The port is nobody's. South has a pit standing there, and there is
+    // ore under it.
+    let start = |claim_after: Option<u64>| {
+        let (mut b, toy) = toy_builder();
+        b.rules(Rules {
+            claim_after: claim_after.map(Span),
+            ..Rules::default()
+        })
+        .unwrap();
+        b.deposit(DepositSpec {
+            place: toy.port,
+            commodity: toy.ore,
+            grade: Grade(1),
+            quantity: 1_000,
+        })
+        .unwrap();
+        let pit = b
+            .serial(toy.south, Holder::Place(toy.port), toy.pit, Grade(1))
+            .unwrap();
+        let mut world = b.build().unwrap();
+        world.take_events();
+        let dig = Action::StartJob {
+            facility: pit,
+            recipe: toy.dig,
+            repeat: Repeat::WhileSupplied,
+        };
+        (world, toy, dig)
+    };
+
+    let (mut world, toy, dig) = start(Some(CLAIM));
+    assert_eq!(controller(&world, toy.port), None);
+    let began = order(&mut world, toy.south, dig);
+    // Taking the ground comes first, so the run digs ground that is its
+    // operator's already.
+    assert_eq!(
+        began.first(),
+        Some(&EventKind::PlaceTaken {
+            place: toy.port,
+            from: None,
+            by: toy.south
+        })
+    );
+    assert_eq!(controller(&world, toy.port), Some(toy.south));
+    until(&mut world, DAY);
+    let dug = world
+        .things()
+        .quantity(Holder::Place(toy.port), toy.south, toy.ore);
+    assert_eq!(dug, 30);
+
+    // Where holding ground decides nothing, building on it decides
+    // nothing either, and nobody's ground cannot be dug.
+    let (mut world, toy, dig) = start(None);
+    assert_refused(
+        &mut world,
+        by(toy.south, dig),
+        SimError::NotController {
+            actor: toy.south,
+            place: toy.port,
+        },
+    );
+    assert_eq!(controller(&world, toy.port), None);
 }

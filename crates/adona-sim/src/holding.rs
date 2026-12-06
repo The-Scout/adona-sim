@@ -4,7 +4,8 @@
 //! has a party there under orders to hold it; a party merely passing
 //! through, or resting on its round, holds nothing.
 //!
-//! - Ground that is nobody's goes at once to the first actor to hold it.
+//! - Ground that is nobody's goes at once to the first actor to hold it,
+//!   or to put works to work on it (see [`crate::industry`]).
 //! - Ground that is someone's can be taken only by an actor at war with
 //!   them, and only by holding it *unopposed* for a set time: while the
 //!   owner has a party of its own holding the place, or a second enemy is
@@ -249,8 +250,21 @@ impl World {
         Ok(())
     }
 
+    /// Whether a place is free for whoever first puts works to work
+    /// there: nobody controls it and nobody is holding it. Where holding
+    /// ground decides nothing, neither does building on it.
+    pub(crate) fn can_settle(&self, place: PlaceId) -> Result<bool, SimError> {
+        Ok(self.rules.claim_after.is_some()
+            && self.place(place)?.controller.is_none()
+            && self
+                .holding
+                .range((place, PartyId(0))..=(place, PartyId(u64::MAX)))
+                .next()
+                .is_none())
+    }
+
     /// Makes `by` the controller of a place.
-    fn take_place(&mut self, place: PlaceId, by: ActorId) -> Result<(), SimError> {
+    pub(crate) fn take_place(&mut self, place: PlaceId, by: ActorId) -> Result<(), SimError> {
         self.actor(by)?;
         let from = self.place(place)?.controller;
         if let Some(record) = self.places.get_mut(&place) {
