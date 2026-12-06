@@ -48,7 +48,8 @@ in the workspace while that happens:
   nothing to disk.
 - **[`scenarios/`](scenarios)** — scenario files. `three_leagues.json` is a
   small made-up one that shows the format: three leagues on a generated
-  map, each with towns that feed and clothe themselves.
+  map, each with towns that feed and clothe themselves and a quarry that
+  is supplied from, and carts its stone to, the league's seat.
 - **[`crates/adona-game`](crates/adona-game)** — a small Bevy app that
   renders a strategic observer view over the (for now, legacy) simulation:
   a map of sites, convoys, and formations, plus panels for treasuries,
@@ -94,10 +95,21 @@ stock. A steward can do nothing its actor could not order by hand at that
 moment, so it is a convenience and never a way round a rule. The same
 ten-year town runs on standing instructions alone, after three commands.
 
+Hauling is in. A party can be put on a round: a list of stops it visits in
+turn for ever, setting down its owner's goods at each, resting, and taking
+up what that stop sends on. It travels real routes at its own speed and
+carries what its carts can hold. A stop can keep some goods back, and can
+send only enough to top the next stop up to a level, so a place is kept
+supplied without being buried. A round keeps its timetable whether or not
+there is a load, which means it can never wedge waiting for one.
+
 So is a starting world as data. A scenario file names everything by key:
 goods, designs, recipes, ways of living, actors, and kinds of site (who
-lives there, what is in the ground, what works stand there and what their
-owners have told their stewards). Places can be put down by hand, or the
+lives there, what is in the ground, what works stand there, what their
+owners have told their stewards, and what rounds set out from there). A
+kind can refer to the seat of whichever realm a site falls in, so one
+description of a quarry has every quarry supplied from, and carting to,
+its own capital. Places can be put down by hand, or the
 scenario can ask for a map to be laid out from its seed: sites scattered a
 set distance apart, joined by routes that never cross, and shared out among
 realms that each get a seat and the ground near it, with what lies beyond
@@ -105,8 +117,9 @@ everyone's reach left unclaimed.
 
 Still to move over from the legacy crate, roughly in this order: war, what
 each actor knows, faction decision-making, and contracts. Until then, the
-legacy crate is the one with a war in it, and goods in the new one only
-move between places when somebody orders it by hand.
+legacy crate is the one with a war in it. Goods in the new one move
+between places by hand or on a round somebody set up; nothing yet decides
+for itself that a round is needed.
 
 ## Safety limits
 

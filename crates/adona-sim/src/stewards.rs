@@ -65,6 +65,11 @@ pub enum Duty {
         at_least: Grade,
         upto: u64,
         spends: Share,
+        /// The most to bid for a unit, however much there is to spend.
+        /// Without one, a rich actor short of a little bids a fortune
+        /// for it.
+        #[serde(default)]
+        at_most: Option<Money>,
     },
     /// Keep the facility running the recipe until the actor has `upto`
     /// of the first thing the recipe makes loose at the place, and start
@@ -135,9 +140,13 @@ impl World {
                 commodity,
                 upto,
                 spends,
+                at_most,
                 ..
             } => {
                 self.catalog.commodity(commodity)?;
+                if at_most.is_some_and(|most| !most.is_positive()) {
+                    return Err(SimError::NoPrice);
+                }
                 if upto == 0 {
                     return Err(SimError::InvalidDefinition(
                         "a buying duty must say how much to keep on hand",
@@ -349,6 +358,7 @@ impl World {
             at_least,
             upto,
             spends,
+            at_most,
         } = task.duty
         else {
             return Ok(task.bid);
@@ -367,10 +377,11 @@ impl World {
         }
         // Rounded down, so the limit times what is lacking never comes
         // to more than the share of the treasury set for it.
-        let limit = match i64::try_from(lack) {
+        let afforded = match i64::try_from(lack) {
             Ok(units) if units > 0 => Money(spends.of(means).0 / units),
             _ => Money::ZERO,
         };
+        let limit = at_most.map_or(afforded, |most| afforded.min(most));
         let wanted = limit.is_positive();
 
         if let Some(order) = old {

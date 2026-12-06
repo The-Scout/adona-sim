@@ -211,6 +211,7 @@ fn buy(yard: &Yard, upto: u64, spends: u16) -> Duty {
         at_least: Grade(0),
         upto,
         spends: Share(spends),
+        at_most: None,
     }
 }
 
@@ -412,6 +413,38 @@ fn a_buying_duty_keeps_one_bid_sized_to_the_treasury() {
     assert_eq!(bids(&world, &yard), vec![]);
     assert_eq!(world.held(yard.maker).unwrap(), Money(0));
     assert_eq!(funds(&world, yard.maker), 3_000);
+}
+
+#[test]
+fn a_ceiling_keeps_a_buyer_with_money_from_bidding_a_fortune() {
+    let (mut world, yard) = yard(0);
+    let capped = |at_most: i64| Duty::Buy {
+        commodity: yard.grain,
+        at_least: Grade(0),
+        upto: 20,
+        spends: Share(3_000),
+        at_most: Some(Money(at_most)),
+    };
+
+    // 20 kg lacking and 300 coin to spend would come to 15 coin a kilo.
+    // The ceiling holds the bid to 4, and only that much is set aside.
+    world.apply(&instruct(&yard, vec![capped(4)])).unwrap();
+    day(&mut world, 1);
+    assert_eq!(bids(&world, &yard), vec![(20, 4)]);
+    assert_eq!(world.held(yard.maker).unwrap(), Money(80));
+
+    // A ceiling above what can be afforded changes nothing.
+    world.apply(&instruct(&yard, vec![capped(40)])).unwrap();
+    day(&mut world, 2);
+    assert_eq!(bids(&world, &yard), vec![(20, 15)]);
+    assert_eq!(world.held(yard.maker).unwrap(), Money(300));
+
+    // A ceiling of nothing is no price at all.
+    assert_refused(
+        &mut world,
+        instruct(&yard, vec![capped(0)]),
+        SimError::NoPrice,
+    );
 }
 
 #[test]

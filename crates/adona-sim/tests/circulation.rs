@@ -576,6 +576,7 @@ fn leave_instructions(world: &mut World, realm: &Realm) {
                 at_least: Grade(0),
                 upto: 2 * a_run,
                 spends: Share(500),
+                at_most: None,
             });
         }
     }

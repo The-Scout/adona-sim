@@ -20,10 +20,20 @@ what is done). Until war lands there, the viewer and the demo run on
   the treasury, so prices are set by what buyers can afford and never by
   what a seller asks. That keeps money going round, and it means a seller
   never holds out for a better price than its floor.
-- Nothing carries goods between places unless somebody orders it by hand.
-  Every town in the shipped scenario feeds and clothes itself, and its
-  quarries cut stone that nobody comes for. Hauling on standing
-  instructions comes with war and supply.
+- Goods move between places only by hand or on a round that somebody set
+  up. A round is a fixed timetable: it does not look for a better price
+  elsewhere, pick its own stops, or add carts when one is not enough, and
+  nobody sets one up unless a command or the scenario says so. In the
+  shipped scenario each quarry has a round to its league's seat; the
+  stone it brings piles up there, because nothing uses stone yet.
+- A buying duty with no ceiling bids whatever its share of the treasury
+  comes to for each unit lacking, so a rich actor short of a little bids
+  a fortune for it. Give such a duty a ceiling (`at_most`). Nothing works
+  out a fair ceiling by itself yet.
+- A works whose steward keeps less than two runs' worth of an input on
+  order runs short at the end of each run, stops, and is only started
+  again at a later review, so it loses days. Keep at least two runs'
+  worth on order. Nothing warns about this.
 - A job that runs short of something ends and says what was missing. It
   does not wait and try again by itself; that is on purpose (an idle
   factory should cost nothing). A steward with a duty to keep the works

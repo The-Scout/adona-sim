@@ -12,11 +12,13 @@
 //! What stands at a place is described once, as a *kind* of site, and
 //! used wherever a site of that kind is wanted. A kind says who lives
 //! there, what is in the ground, what works stand there and whose they
-//! are, and what standing instructions their owners have left. A place
-//! can be put on the map by hand, or the scenario can ask for a map to
-//! be laid out from the seed and say how its sites are to be shared out:
-//! each *realm* gets a seat, the ground near it, and kinds of site to
-//! fill that ground with.
+//! are, what standing instructions their owners have left, and what
+//! rounds set out from there. A kind is written without knowing where its
+//! sites will be, so it can say `@seat` for the seat of whichever realm a
+//! site falls in. A place can be put on the map by hand, or the scenario
+//! can ask for a map to be laid out from the seed and say how its sites
+//! are to be shared out: each *realm* gets a seat, the ground near it,
+//! and kinds of site to fill that ground with.
 //!
 //! Nothing here reads a file. A host reads the text and hands it over,
 //! and what comes back is an ordinary world.
@@ -34,6 +36,7 @@ use crate::layout::{LayoutSpec, Seat};
 use crate::ledger::{Money, Share};
 use crate::limits::Limits;
 use crate::places::{PeopleSpec, PlaceSpec, Position, Taxes};
+use crate::rounds::{Load, Stop};
 use crate::routes::{Distance, RouteSpec};
 use crate::stewards::Duty;
 use crate::things::Holder;
@@ -340,6 +343,8 @@ pub enum DutySheet {
         at_least: Grade,
         upto: u64,
         spends: Share,
+        #[serde(default)]
+        at_most: Option<Money>,
     },
     Make {
         /// The key of one of the kind's works.
@@ -351,14 +356,57 @@ pub enum DutySheet {
     },
 }
 
-/// Standing instructions left at every site of a kind. See
+/// Standing instructions left for every site of a kind. See
 /// [`crate::stewards`].
+///
+/// An actor has one steward at a place. Where several sheets give the
+/// same actor duties at the same place, as when every quarry of a realm
+/// has its owner buy bread at the seat, the duties are put together in
+/// the order the sites were made, and the sheets must agree on how often
+/// the steward looks things over.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StewardSheet {
     pub actor: String,
+    /// Where the steward is: the site itself if not given, `@seat` for
+    /// the seat of the realm the site is in, or the key of a place.
+    /// Works can only be run by a steward at the site they stand at.
+    #[serde(default)]
+    pub at: Option<String>,
     pub every: Span,
     pub duties: Vec<DutySheet>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LoadSheet {
+    pub commodity: String,
+    #[serde(default)]
+    pub keep: u64,
+    #[serde(default)]
+    pub fill: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StopSheet {
+    /// `@here` for the site itself, `@seat` for the seat of the realm
+    /// the site is in, or the key of a place.
+    pub at: String,
+    pub rest: Span,
+    #[serde(default)]
+    pub loads: Vec<LoadSheet>,
+}
+
+/// A party formed at every site of a kind and put on a round. See
+/// [`crate::rounds`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RoundSheet {
+    /// The keys of the kind's works that make up the party. They must
+    /// have one owner and be able to move.
+    pub carts: Vec<String>,
+    pub stops: Vec<StopSheet>,
 }
 
 /// A kind of site: everything that stands at a place of this kind when
@@ -368,6 +416,11 @@ pub struct StewardSheet {
 /// `@controller` is whoever holds the site, `@people` is its households,
 /// `@` followed by a role is one of the kind's own firms, and anything
 /// else is the key of an actor defined for the whole scenario.
+///
+/// Places inside a kind are named in one of three ways: `@here` is the
+/// site itself, `@seat` is the seat of the realm the site is in (the
+/// site itself, at a seat), and anything else is the key of a place.
+/// Only a site made as part of a realm has a seat.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct KindSheet {
@@ -389,6 +442,8 @@ pub struct KindSheet {
     pub stock: Vec<StockSheet>,
     #[serde(default)]
     pub works: Vec<WorksSheet>,
+    #[serde(default)]
+    pub rounds: Vec<RoundSheet>,
     #[serde(default)]
     pub stewards: Vec<StewardSheet>,
 }
@@ -573,6 +628,23 @@ struct Locals {
     firms: BTreeMap<String, ActorId>,
 }
 
+/// What `@seat` means at a site.
+#[derive(Clone, Copy)]
+enum Home {
+    /// The site is in no realm.
+    None,
+    /// The site is its realm's seat.
+    Itself,
+    /// The seat of the realm the site is in.
+    Seat(PlaceId),
+}
+
+/// The duties gathered for one actor's steward at one place.
+struct Gathered {
+    every: Span,
+    duties: Vec<Duty>,
+}
+
 struct Loader<'a> {
     scenario: &'a Scenario,
     builder: WorldBuilder,
@@ -581,6 +653,9 @@ struct Loader<'a> {
     sites: u64,
     /// How many sites of each kind have been named for their kind.
     numbered: BTreeMap<&'a str, u64>,
+    /// Standing instructions, gathered as sites are made and left with
+    /// their stewards once every site is there.
+    instructions: BTreeMap<(ActorId, PlaceId), Gathered>,
 }
 
 impl<'a> Loader<'a> {
@@ -854,6 +929,25 @@ impl<'a> Loader<'a> {
         }
     }
 
+    /// The place a kind means by `@here`, `@seat` or a place's key.
+    fn spot(
+        &self,
+        name: &str,
+        here: PlaceId,
+        home: Home,
+        within: &str,
+    ) -> Result<PlaceId, ScenarioError> {
+        match (name, home) {
+            ("@here", _) | ("@seat", Home::Itself) => Ok(here),
+            ("@seat", Home::Seat(seat)) => Ok(seat),
+            ("@seat", Home::None) => Err(invalid(
+                "this site is in no realm, so it has no @seat",
+                within,
+            )),
+            _ => self.place(name, within),
+        }
+    }
+
     /// Makes one place and everything its kind says stands there.
     fn site(
         &mut self,
@@ -862,6 +956,7 @@ impl<'a> Loader<'a> {
         position: Position,
         controller: Option<ActorId>,
         kind: Option<&'a KindSheet>,
+        home: Home,
     ) -> Result<PlaceId, ScenarioError> {
         self.sites = self.sites.saturating_add(1);
         let name = match (name, kind) {
@@ -1008,8 +1103,47 @@ impl<'a> Loader<'a> {
                 return Err(invalid("two works have the same key", within));
             }
         }
+        for round in &kind.rounds {
+            let mut members = Vec::with_capacity(round.carts.len());
+            for cart in &round.carts {
+                let found = works.get(cart.as_str()).copied();
+                members.push(found.ok_or_else(|| unknown("works", cart, within))?);
+            }
+            let Some(first) = members.first() else {
+                return Err(invalid("a round needs something to carry it", within));
+            };
+            let owner = self
+                .builder
+                .world()
+                .things()
+                .get(*first)
+                .within(within)?
+                .owner;
+            let party = self.builder.party(owner, place, &members).within(within)?;
+            let mut stops = Vec::with_capacity(round.stops.len());
+            for stop in &round.stops {
+                let mut loads = Vec::with_capacity(stop.loads.len());
+                for load in &stop.loads {
+                    loads.push(Load {
+                        commodity: self.commodity(&load.commodity, within)?,
+                        keep: load.keep,
+                        fill: load.fill,
+                    });
+                }
+                stops.push(Stop {
+                    place: self.spot(&stop.at, place, home, within)?,
+                    rest: stop.rest,
+                    loads,
+                });
+            }
+            self.builder.round(party, &stops).within(within)?;
+        }
         for steward in &kind.stewards {
             let actor = self.who(&steward.actor, &locals, within)?;
+            let at = match &steward.at {
+                Some(at) => self.spot(at, place, home, within)?,
+                None => place,
+            };
             let mut duties = Vec::with_capacity(steward.duties.len());
             for duty in &steward.duties {
                 duties.push(match duty {
@@ -1027,11 +1161,13 @@ impl<'a> Loader<'a> {
                         at_least,
                         upto,
                         spends,
+                        at_most,
                     } => Duty::Buy {
                         commodity: self.commodity(commodity, within)?,
                         at_least: *at_least,
                         upto: *upto,
                         spends: *spends,
+                        at_most: *at_most,
                     },
                     DutySheet::Make {
                         works: named,
@@ -1048,9 +1184,18 @@ impl<'a> Loader<'a> {
                     },
                 });
             }
-            self.builder
-                .steward(actor, place, steward.every, &duties)
-                .within(within)?;
+            let gathered = self.instructions.entry((actor, at)).or_insert(Gathered {
+                every: steward.every,
+                duties: Vec::new(),
+            });
+            if gathered.every != steward.every {
+                return Err(invalid(
+                    "an actor's instructions at one place disagree about how often its \
+                     steward looks things over",
+                    within,
+                ));
+            }
+            gathered.duties.extend(duties);
         }
         Ok(place)
     }
@@ -1145,13 +1290,21 @@ impl<'a> Loader<'a> {
                 let key = format!("site.{site}");
                 let name = realm.names.get(nth).map(String::as_str);
                 let position = layout.sites()[site];
-                made[site] = Some(self.site(&key, name, position, Some(holder), kind)?);
+                // A realm's sites come nearest first, so its seat is
+                // made before any site that refers to it.
+                let home = match made[chosen[number].site] {
+                    Some(seat) => Home::Seat(seat),
+                    None => Home::Itself,
+                };
+                let place = self.site(&key, name, position, Some(holder), kind, home)?;
+                made[site] = Some(place);
             }
         }
         for site in regions.unclaimed() {
             let kind = self.deal(&map.wilds, site, variant, "the map's wilds")?;
             let key = format!("site.{site}");
-            made[site] = Some(self.site(&key, None, layout.sites()[site], None, kind)?);
+            let position = layout.sites()[site];
+            made[site] = Some(self.site(&key, None, position, None, kind, Home::None)?);
         }
 
         for (number, way) in map.ways.iter().enumerate() {
@@ -1213,7 +1366,24 @@ impl<'a> Loader<'a> {
                 place.position,
                 controller,
                 kind,
+                Home::None,
             )?;
+        }
+        Ok(())
+    }
+
+    /// Leaves each actor's gathered duties with its steward at each
+    /// place, once every site and everything standing at it exists.
+    fn stewards(&mut self) -> Result<(), ScenarioError> {
+        let instructions = std::mem::take(&mut self.instructions);
+        for ((actor, place), gathered) in instructions {
+            let within = match self.builder.world().place(place) {
+                Ok(found) => format!("the standing instructions at {:?}", found.key),
+                Err(_) => "the standing instructions".to_string(),
+            };
+            self.builder
+                .steward(actor, place, gathered.every, &gathered.duties)
+                .within(&within)?;
         }
         Ok(())
     }
@@ -1265,6 +1435,7 @@ impl Scenario {
             kinds,
             sites: 0,
             numbered: BTreeMap::new(),
+            instructions: BTreeMap::new(),
         };
         loader.definitions()?;
         loader.by_hand()?;
@@ -1272,6 +1443,7 @@ impl Scenario {
             loader.map(map)?;
         }
         loader.routes()?;
+        loader.stewards()?;
         loader.builder.build().within("the finished world")
     }
 }

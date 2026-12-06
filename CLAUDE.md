@@ -33,10 +33,12 @@ changes the world, with one wake booked and no polling), `market.rs`
 (whatever backs a promise is set aside when the promise is made, so
 keeping it later cannot fail), `stewards.rs` (automation that acts only
 through the mechanics a command would use, so it can do nothing its actor
-could not), `layout.rs` (a generator that is a pure function of the dice
-and a spec, and returns a plan for the caller to build from) and
-`scenario.rs` (content named by key in data, with every unknown name
-reported along with where it was written).
+could not), `rounds.rs` (a standing process that books a wake only while
+it has something to wait for, and is brought back by another process's
+event instead of polling), `layout.rs` (a generator that is a pure
+function of the dice and a spec, and returns a plan for the caller to
+build from) and `scenario.rs` (content named by key in data, with every
+unknown name reported along with where it was written).
 
 A host that runs the new core follows `crates/adona-headless`: it uses
 `crates/adona-guard`, caps how long a run may be, keeps no history in

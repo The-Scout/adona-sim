@@ -7,7 +7,9 @@
 mod common;
 
 use adona_sim::events::{Event, EventKind, EventSink, Reason};
+use adona_sim::ids::PlaceId;
 use adona_sim::limits::Resource;
+use adona_sim::rounds::Round;
 use adona_sim::scenario::ScenarioError;
 use adona_sim::things::Holder;
 use adona_sim::time::SimTime;
@@ -29,6 +31,15 @@ fn changed(change: impl FnOnce(&mut Value)) -> Result<World, ScenarioError> {
     let mut value: Value = serde_json::from_str(THREE_LEAGUES).unwrap();
     change(&mut value);
     Scenario::from_json(&value.to_string())?.build()
+}
+
+/// The round that starts from a place, and its second stop.
+fn round_from(world: &World, place: PlaceId) -> (&Round, PlaceId) {
+    let round = world
+        .rounds()
+        .find(|round| round.stops[0].place == place)
+        .expect("a round starts here");
+    (round, round.stops[1].place)
 }
 
 fn tagged<'a>(
@@ -91,7 +102,8 @@ fn a_scenario_builds_the_world_it_describes() {
     assert!(tagged(&world, "ruin").all(|ruin| world.deposits_at(ruin.id).count() == 1));
 
     // Every town has its own people and firms, works standing, and three
-    // sets of standing instructions; every quarry one, and a saw fitted.
+    // sets of standing instructions. Every quarry has one, a saw fitted,
+    // and a cart on a round to its league's seat.
     let towns: Vec<_> = tagged(&world, "town").collect();
     let quarries: Vec<_> = tagged(&world, "quarry").collect();
     assert!(towns.len() >= 3);
@@ -117,9 +129,36 @@ fn a_scenario_builds_the_world_it_describes() {
             .is_some());
     }
     for quarry in &quarries {
-        let face = world.things().at(Holder::Place(quarry.id)).next().unwrap();
-        assert_eq!(world.things().parts(face.id).count(), 1);
+        let league = quarry.controller.unwrap();
+        let fitted = world
+            .things()
+            .at(Holder::Place(quarry.id))
+            .filter(|thing| world.things().parts(thing.id).count() == 1);
+        assert_eq!(fitted.count(), 1);
+        assert_eq!(quarry.people.unwrap().workers, 60);
+
+        let (round, seat) = round_from(&world, quarry.id);
+        assert_eq!(round.actor, league);
+        assert_eq!(round.stops.len(), 2);
+        let party = world.party(round.party).unwrap();
+        assert_eq!(party.owner, league);
+        assert_eq!(world.things().at(Holder::Party(party.id)).count(), 1);
+        // `@seat` was read as the seat of the league the quarry is in.
+        let capital = world.place(seat).unwrap();
+        assert_eq!(capital.controller, Some(league));
+        assert!(capital.tags.contains("town"));
+        assert!(
+            ["Northgate", "Eastmere", "Westfold"].contains(&capital.name.as_str()),
+            "{}",
+            capital.name
+        );
+        // What the quarry has its league buy at the seat was added to
+        // the orders the seat already had: one steward there, with the
+        // town's four duties and the quarry's two.
+        assert_eq!(world.steward_at(league, seat).unwrap().tasks.len(), 6);
+        assert_eq!(world.steward_at(league, quarry.id).unwrap().tasks.len(), 4);
     }
+    assert_eq!(world.count(Resource::Rounds), quarries.len() as u64);
     assert_eq!(
         world.count(Resource::Stewards),
         (3 * towns.len() + quarries.len()) as u64
@@ -194,17 +233,30 @@ fn a_built_scenario_runs_on_its_own() {
     assert!(second.wages > towns * 5_000_000);
     assert!(second.made > 0);
 
-    // The quarries cut stone to stock and then stand idle: nobody buys
-    // it yet, and they do not dig for the sake of digging.
+    // With nobody giving an order, each quarry's dressed stone is carted
+    // to its league's seat, and bread and cloth bought there come back
+    // for its people. The stone cut in two years is nearly all at the
+    // seat, and little is left lying at the face.
+    let dressed = world.catalog().commodity_by_key("stone.1").unwrap();
+    let bread = world.catalog().commodity_by_key("bread").unwrap();
     for quarry in tagged(&world, "quarry") {
         let league = quarry.controller.unwrap();
-        let stone: u64 = world
-            .things()
-            .owned_at(Holder::Place(quarry.id), league)
-            .map(|thing| thing.quantity())
-            .sum();
-        // The face itself counts for one.
-        assert!((3_000..=6_500).contains(&stone), "{stone}");
+        let (_, seat) = round_from(&world, quarry.id);
+        let lying = |place: PlaceId, commodity| {
+            world
+                .things()
+                .quantity(Holder::Place(place), league, commodity)
+        };
+        let carted = lying(seat, dressed);
+        assert!((250_000..=288_000).contains(&carted), "{carted}");
+        assert!(lying(quarry.id, dressed) <= 2_000);
+        // It is kept supplied and not buried: never more bread there
+        // than the round is told to fill it to.
+        assert!(lying(quarry.id, bread) <= 72);
+        // What its people are paid comes back for what they buy, where
+        // wages with nothing to spend them on would only pile up.
+        let savings = world.funds(quarry.people.unwrap().households).unwrap().0;
+        assert!(savings < 10_000, "{savings}");
     }
     // No league has run dry or swallowed everything.
     for league in ["north", "east", "west"] {
@@ -255,6 +307,25 @@ fn a_name_that_leads_nowhere_is_reported_with_where_it_was_written() {
         refused.unwrap_err(),
         ScenarioError::Unknown { what: "place", .. }
     ));
+
+    // A round is made of the kind's own works and stops at real places.
+    let refused = changed(|scenario| {
+        scenario["kinds"][1]["rounds"][0]["carts"] = json!(["barrow"]);
+    });
+    let error = refused.unwrap_err();
+    assert!(
+        matches!(&error, ScenarioError::Unknown { what: "works", key, .. } if key == "barrow"),
+        "{error}"
+    );
+    let refused = changed(|scenario| {
+        scenario["kinds"][1]["rounds"][0]["stops"][1]["at"] = json!("nowhere");
+    });
+    let error = refused.unwrap_err();
+    assert!(
+        matches!(&error, ScenarioError::Unknown { what: "place", key, .. } if key == "nowhere"),
+        "{error}"
+    );
+    assert!(error.to_string().contains("of kind \"quarry\""), "{error}");
 }
 
 #[test]
@@ -294,6 +365,50 @@ fn a_scenario_that_cannot_be_meant_is_refused() {
         refused.unwrap_err(),
         ScenarioError::Invalid { .. }
     ));
+
+    // Ground in no realm has no seat to send anything to.
+    let refused = changed(|scenario| {
+        scenario["kinds"][3]["works"] = json!([
+            { "key": "cart", "owner": "north", "design": "cart" }
+        ]);
+        scenario["kinds"][3]["rounds"] = json!([{
+            "carts": ["cart"],
+            "stops": [{ "at": "@here", "rest": 3_600 }, { "at": "@seat", "rest": 3_600 }]
+        }]);
+    });
+    let error = refused.unwrap_err();
+    assert!(matches!(error, ScenarioError::Invalid { .. }), "{error}");
+    assert!(error.to_string().contains("@seat"), "{error}");
+
+    // An actor has one steward at a place, so two kinds that give it
+    // duties there must agree on how often it looks things over.
+    let refused = changed(|scenario| {
+        scenario["kinds"][1]["stewards"][1]["every"] = json!(43_200);
+    });
+    let error = refused.unwrap_err();
+    assert!(matches!(error, ScenarioError::Invalid { .. }), "{error}");
+
+    // Works are run from where they stand, not from the seat, and a
+    // quarry face is not a cart.
+    let refused = changed(|scenario| {
+        scenario["kinds"][1]["stewards"][1]["duties"] = json!([
+            { "duty": "make", "works": "face", "recipe": "stone.0.make", "upto": 3_000 }
+        ]);
+    });
+    let error = refused.unwrap_err();
+    assert!(
+        matches!(
+            &error,
+            ScenarioError::Refused { error: SimError::NotTogether, within }
+                if within.starts_with("the standing instructions at")
+        ),
+        "{error}"
+    );
+    let refused = changed(|scenario| {
+        scenario["kinds"][1]["rounds"][0]["carts"] = json!(["face"]);
+    });
+    let error = refused.unwrap_err();
+    assert!(matches!(error, ScenarioError::Refused { .. }), "{error}");
 
     // The world's own rules still hold: a recipe that makes more than it
     // takes in is refused by the catalog, and the scenario says which.

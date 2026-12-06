@@ -41,15 +41,15 @@
       "slots": [{ "key": "saw", "accepts": ["saw"] }],
       "capacity": { "quarrying": 1 }
     },
-    { "key": "cart", "name": "Cart", "mass": 300000, "carries": 1000000, "speeds": { "road": 2000 } }
+    { "key": "cart", "name": "Stone cart", "mass": 400000, "carries": 2000000, "speeds": { "road": 2000 } }
   ],
   "recipes": [
     {
       "key": "reap",
       "name": "Reap wheat",
       "method": "reaping",
-      "inputs": [{ "from": "ground", "commodity": "wheat", "quantity": 300 }],
-      "outputs": [{ "as": "goods", "commodity": "wheat", "quantity": 300 }],
+      "inputs": [{ "from": "ground", "commodity": "wheat", "quantity": 330 }],
+      "outputs": [{ "as": "goods", "commodity": "wheat", "quantity": 330 }],
       "grade": { "Fixed": 1 },
       "takes": 86400,
       "workers": 90
@@ -68,8 +68,8 @@
       "key": "bake",
       "name": "Bake bread",
       "method": "baking",
-      "inputs": [{ "from": "goods", "commodity": "wheat", "quantity": 300 }],
-      "outputs": [{ "as": "goods", "commodity": "bread", "quantity": 270 }],
+      "inputs": [{ "from": "goods", "commodity": "wheat", "quantity": 330 }],
+      "outputs": [{ "as": "goods", "commodity": "bread", "quantity": 300 }],
       "grade": { "Fixed": 1 },
       "takes": 86400,
       "workers": 160
@@ -144,7 +144,7 @@
           "every": 86400,
           "duties": [
             { "duty": "sell", "commodity": "bread", "floor": 1 },
-            { "duty": "buy", "commodity": "wheat", "upto": 600, "spends": 500 },
+            { "duty": "buy", "commodity": "wheat", "upto": 660, "spends": 500 },
             { "duty": "make", "works": "bakery", "recipe": "bake", "upto": 1350, "from": 540 }
           ]
         },
@@ -163,14 +163,35 @@
       "key": "quarry",
       "name": "Quarry",
       "tags": ["quarry"],
-      "people": { "workers": 60, "wage": 50 },
-      "ground": [{ "commodity": "stone.0", "grade": 2, "quantity": { "min": 200000, "max": 900000 } }],
+      "people": { "workers": 60, "wage": 50, "living": "town", "funds": 3000 },
+      "ground": [{ "commodity": "stone.0", "grade": 2, "quantity": { "min": 500000, "max": 900000 } }],
+      "stock": [
+        { "owner": "@controller", "commodity": "bread", "grade": 1, "quantity": 72 },
+        { "owner": "@controller", "commodity": "cloth", "grade": 1, "quantity": 9 }
+      ],
       "works": [
         {
           "key": "face",
           "owner": "@controller",
           "design": "quarry",
           "parts": [{ "slot": 0, "design": "saw" }]
+        },
+        { "key": "cart", "owner": "@controller", "design": "cart" }
+      ],
+      "rounds": [
+        {
+          "carts": ["cart"],
+          "stops": [
+            { "at": "@here", "rest": 21600, "loads": [{ "commodity": "stone.1" }] },
+            {
+              "at": "@seat",
+              "rest": 21600,
+              "loads": [
+                { "commodity": "bread", "fill": 72 },
+                { "commodity": "cloth", "fill": 9 }
+              ]
+            }
+          ]
         }
       ],
       "stewards": [
@@ -178,8 +199,19 @@
           "actor": "@controller",
           "every": 86400,
           "duties": [
+            { "duty": "sell", "commodity": "bread", "floor": 1 },
+            { "duty": "sell", "commodity": "cloth", "floor": 1 },
             { "duty": "make", "works": "face", "recipe": "stone.0.make", "upto": 3000, "from": 1000 },
             { "duty": "make", "works": "face", "recipe": "stone.1.make", "upto": 2000, "from": 800 }
+          ]
+        },
+        {
+          "actor": "@controller",
+          "at": "@seat",
+          "every": 86400,
+          "duties": [
+            { "duty": "buy", "commodity": "bread", "upto": 48, "spends": 100, "at_most": 60 },
+            { "duty": "buy", "commodity": "cloth", "upto": 6, "spends": 100, "at_most": 240 }
           ]
         }
       ]

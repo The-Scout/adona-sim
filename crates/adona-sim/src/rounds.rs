@@ -43,6 +43,11 @@ pub struct Load {
     /// How much of it is left behind at the stop.
     #[serde(default)]
     pub keep: u64,
+    /// Take only enough to bring what the owner has lying at the next
+    /// stop up to this much. For keeping a place supplied without
+    /// burying it. `None` takes all there is room for.
+    #[serde(default)]
+    pub fill: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -348,6 +353,7 @@ impl World {
         let (actor, party) = (round.actor, round.party);
         // Cloned so the round is not borrowed while cargo moves.
         let loads = round.stops[round.heading].loads.clone();
+        let next = round.stops[(round.heading + 1) % round.stops.len()].place;
         let carriers = self.carriers(party)?;
         let shelf = Holder::Place(place);
         for load in loads {
@@ -356,6 +362,12 @@ impl World {
                 .things
                 .quantity(shelf, actor, load.commodity)
                 .saturating_sub(load.keep);
+            if let Some(fill) = load.fill {
+                let there = self
+                    .things
+                    .quantity(Holder::Place(next), actor, load.commodity);
+                spare = spare.min(fill.saturating_sub(there));
+            }
             for (carrier, carries) in &carriers {
                 if spare == 0 {
                     break;

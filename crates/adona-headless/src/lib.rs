@@ -103,6 +103,10 @@ struct Tally {
     short: BTreeMap<CommodityId, u128>,
     idle: u64,
     ground_emptied: u64,
+    /// Journeys that reached where they were going.
+    arrivals: u64,
+    /// Times a round found no way to its next stop.
+    blocked: u64,
 }
 
 impl EventSink for Tally {
@@ -145,6 +149,8 @@ impl EventSink for Tally {
             EventKind::DepositExhausted { .. } => {
                 self.ground_emptied = self.ground_emptied.saturating_add(1);
             }
+            EventKind::PartyArrived { .. } => self.arrivals = self.arrivals.saturating_add(1),
+            EventKind::RoundBlocked { .. } => self.blocked = self.blocked.saturating_add(1),
             _ => {}
         }
     }
@@ -241,6 +247,20 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             grouped(i128::from(tally.idle))
         )?;
     }
+    if tally.arrivals > 0 {
+        writeln!(
+            out,
+            "  Parties on the road finished {} journeys.",
+            grouped(i128::from(tally.arrivals))
+        )?;
+    }
+    if tally.blocked > 0 {
+        writeln!(
+            out,
+            "  Rounds found no way to their next stop {} times.",
+            grouped(i128::from(tally.blocked))
+        )?;
+    }
     if tally.ground_emptied > 0 {
         writeln!(
             out,
@@ -290,11 +310,12 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
     )?;
     writeln!(
         out,
-        "  The world holds {} things, {} jobs running, {} offers and bids, {} stewards.",
+        "  The world holds {} things, {} jobs running, {} offers and bids, {} stewards, {} rounds.",
         grouped(i128::from(world.count(Resource::Things))),
         grouped(i128::from(world.count(Resource::Jobs))),
         grouped(i128::from(world.count(Resource::Orders))),
         grouped(i128::from(world.count(Resource::Stewards))),
+        grouped(i128::from(world.count(Resource::Rounds))),
     )
 }
 

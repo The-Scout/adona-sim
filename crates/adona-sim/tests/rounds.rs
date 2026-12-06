@@ -45,6 +45,7 @@ fn stop(place: PlaceId, hours: u64, loads: &[(CommodityId, u64)]) -> Stop {
             .map(|(commodity, keep)| Load {
                 commodity: *commodity,
                 keep: *keep,
+                fill: None,
             })
             .collect(),
     }
@@ -151,6 +152,55 @@ fn a_round_takes_no_more_than_fits() {
     until(&mut world, 3 * HOUR + 60_000);
     assert_eq!(ore_at(&world, &toy, toy.town), 2_000);
     assert_eq!(ore_at(&world, &toy, toy.mine), 1_000);
+}
+
+#[test]
+fn a_round_tops_the_next_stop_up_and_no_further() {
+    let (mut world, toy, party, _) = haulage(Limits::default());
+    let topped = Load {
+        commodity: toy.ore,
+        keep: 0,
+        fill: Some(800),
+    };
+    let stops = vec![
+        Stop {
+            place: toy.mine,
+            rest: Span(HOUR),
+            loads: vec![topped],
+        },
+        stop(toy.town, 2, &[]),
+    ];
+    world.apply(&set_round(&toy, party, stops)).unwrap();
+
+    // The town has none of North's ore, so the first run brings the 800
+    // kg it is to be kept at, though the truck could carry it all.
+    until(&mut world, HOUR + MINE_TO_TOWN);
+    assert_eq!(ore_at(&world, &toy, toy.town), 800);
+    assert_eq!(ore_at(&world, &toy, toy.mine), 2_200);
+
+    // While the town still has its 800 kg the truck goes out empty.
+    let circuit = 3 * HOUR + 2 * MINE_TO_TOWN;
+    until(&mut world, circuit + HOUR);
+    assert_eq!(at(&world, party), None);
+    assert_eq!(world.load_of(toy.north_truck).unwrap().0, 0);
+
+    // 300 kg of it goes to someone else, and the next run makes up
+    // exactly that.
+    let pile = world
+        .things()
+        .piles(Holder::Place(toy.town), toy.north, toy.ore)
+        .next()
+        .unwrap()
+        .id;
+    let given = Action::Give {
+        thing: pile,
+        quantity: Some(300),
+        to: toy.south,
+    };
+    world.apply(&by(toy.north, given)).unwrap();
+    until(&mut world, 2 * circuit + HOUR + MINE_TO_TOWN);
+    assert_eq!(ore_at(&world, &toy, toy.town), 800);
+    assert_eq!(ore_at(&world, &toy, toy.mine), 1_900);
 }
 
 #[test]
