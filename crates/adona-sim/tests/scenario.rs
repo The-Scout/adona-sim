@@ -128,7 +128,8 @@ fn a_scenario_builds_the_world_it_describes() {
             format!("Bakers of {}", town.name)
         );
         assert_eq!(world.funds(bakers).unwrap().0, 200_000);
-        assert_eq!(world.things().at(Holder::Place(town.id)).count(), 4);
+        // Four works, and the league's three weeks of bread for the watch.
+        assert_eq!(world.things().at(Holder::Place(town.id)).count(), 5);
         assert_eq!(world.deposits_at(town.id).count(), 2);
         assert!(world.steward_at(bakers, town.id).is_some());
         assert!(world
@@ -161,11 +162,16 @@ fn a_scenario_builds_the_world_it_describes() {
         );
         // What the quarry has its league buy at the seat was added to
         // the orders the seat already had: one steward there, with the
-        // town's four duties and the quarry's two.
-        assert_eq!(world.steward_at(league, seat).unwrap().tasks.len(), 6);
+        // town's five duties and the quarry's two.
+        assert_eq!(world.steward_at(league, seat).unwrap().tasks.len(), 7);
         assert_eq!(world.steward_at(league, quarry.id).unwrap().tasks.len(), 4);
     }
-    assert_eq!(world.count(Resource::Rounds), quarries.len() as u64);
+    // Every quarry has its stone cart and every post its supply cart.
+    let posts = tagged(&world, "post").count();
+    assert_eq!(
+        world.count(Resource::Rounds),
+        (quarries.len() + posts) as u64
+    );
 
     // The three leagues begin at war with one another, each way round,
     // and with nobody else. Every town and post has a watch holding it,
@@ -202,6 +208,19 @@ fn a_scenario_builds_the_world_it_describes() {
     let watches = tagged(&world, "town").chain(tagged(&world, "post")).count();
     assert_eq!(serving, 12 * watches as u64);
     assert_eq!(world.rules().pay_every, Some(Span(7 * DAY)));
+    // And each uses up seven kilos of bread a week, of which it starts
+    // with three weeks' worth where it stands.
+    assert_eq!(world.rules().supply_every, Some(Span(7 * DAY)));
+    let bread = world.catalog().commodity_by_key("bread").unwrap();
+    for place in tagged(&world, "town").chain(tagged(&world, "post")) {
+        let watch = watch_at(&world, place.id);
+        assert_eq!(world.upkeep_of(watch).unwrap().get(&bread), Some(&7));
+        let league = place.controller.unwrap();
+        let rations = world
+            .things()
+            .quantity(Holder::Place(place.id), league, bread);
+        assert_eq!(rations, 21);
+    }
     for quarry in &quarries {
         assert!(world.holders_at(quarry.id).is_empty());
     }
@@ -363,6 +382,37 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
     // Northgate itself is left with nobody holding it, which costs
     // nothing while no enemy comes.
     let watch = watch_at(&world, northgate);
+    // It eats on the march and at the quarry, where North has no stores,
+    // so it takes what bread North has lying at Northgate with it. With
+    // none it would go hungry on the first supply day out, could hold
+    // nothing, and the claim would lapse.
+    let bread = world.catalog().commodity_by_key("bread").unwrap();
+    let company = world
+        .things()
+        .at(Holder::Party(watch))
+        .next()
+        .expect("the watch has a member")
+        .id;
+    let rations: Vec<ThingId> = world
+        .things()
+        .piles(Holder::Place(northgate), north, bread)
+        .map(|pile| pile.id)
+        .collect();
+    for pile in rations {
+        let pack = Command {
+            actor: north,
+            action: Action::Stow {
+                thing: pile,
+                quantity: None,
+                into: company,
+            },
+        };
+        world.apply(&pack).unwrap();
+    }
+    let packed = world
+        .things()
+        .quantity(Holder::Inside(company), north, bread);
+    assert!(packed >= 14, "{packed}");
     let speeds = world.party_speeds(watch).unwrap();
     let steps = world
         .fastest_way(&speeds, northgate, quarry)

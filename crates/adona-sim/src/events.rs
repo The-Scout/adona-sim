@@ -63,6 +63,8 @@ pub enum Ending {
     Consumed { job: JobId },
     /// The people of this place used them up in the course of living.
     Used { place: PlaceId },
+    /// This party used them up by being in service.
+    Supplied { party: PartyId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -242,6 +244,18 @@ pub enum EventKind {
         home: PlaceId,
         count: u64,
         why: CrewEnd,
+    },
+    /// A supply day found a party too little of what it uses. It holds
+    /// no ground until one finds enough. Said once.
+    PartyOutOfSupply {
+        party: PartyId,
+        commodity: CommodityId,
+        wanted: u64,
+        had: u64,
+    },
+    /// A party that was out of supply found everything it uses.
+    PartyResupplied {
+        party: PartyId,
     },
     /// A party was told to hold the place it stands at.
     PartyHolding {

@@ -26,8 +26,8 @@
 use crate::actors::ActorSpec;
 use crate::build::WorldBuilder;
 use crate::catalog::{
-    CommoditySpec, DesignSpec, Grade, GradeRule, Input, LivingSpec, Mass, MethodSpec, ModeSpec,
-    Need, Output, RecipeSpec, SlotSpec, Speed,
+    CommoditySpec, DesignSpec, Grade, GradeRule, Input, Keep, LivingSpec, Mass, MethodSpec,
+    ModeSpec, Need, Output, RecipeSpec, SlotSpec, Speed,
 };
 use crate::chain::{ChainSpec, TierSpec};
 use crate::deposits::DepositSpec;
@@ -169,8 +169,18 @@ pub struct DesignSheet {
     /// People it takes to work one as a member of a party.
     #[serde(default)]
     pub crew: u64,
+    /// What one uses up in every supply period as a member of a party.
+    #[serde(default)]
+    pub upkeep: Vec<KeepSheet>,
     #[serde(default)]
     pub tags: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct KeepSheet {
+    pub commodity: String,
+    pub quantity: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -843,6 +853,13 @@ impl<'a> Loader<'a> {
             for (method, lines) in &design.capacity {
                 capacity.insert(self.method(method, &within)?, *lines);
             }
+            let mut upkeep = Vec::with_capacity(design.upkeep.len());
+            for keep in &design.upkeep {
+                upkeep.push(Keep {
+                    commodity: self.commodity(&keep.commodity, &within)?,
+                    quantity: keep.quantity,
+                });
+            }
             let spec = DesignSpec {
                 key: design.key.clone(),
                 name: design.name.clone(),
@@ -852,6 +869,7 @@ impl<'a> Loader<'a> {
                 speeds,
                 capacity,
                 crew: design.crew,
+                upkeep,
                 tags: design.tags.clone(),
             };
             self.builder.design(spec).within(&within)?;

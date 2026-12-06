@@ -112,6 +112,8 @@ struct Tally {
     taken: u64,
     /// Crews that went home because their party's owner could not pay.
     unpaid: u64,
+    /// Times a party found too little of what it uses on a supply day.
+    unsupplied: u64,
 }
 
 impl EventSink for Tally {
@@ -157,6 +159,9 @@ impl EventSink for Tally {
             EventKind::PartyArrived { .. } => self.arrivals = self.arrivals.saturating_add(1),
             EventKind::RoundBlocked { .. } => self.blocked = self.blocked.saturating_add(1),
             EventKind::PlaceTaken { .. } => self.taken = self.taken.saturating_add(1),
+            EventKind::PartyOutOfSupply { .. } => {
+                self.unsupplied = self.unsupplied.saturating_add(1);
+            }
             EventKind::CrewReleased {
                 why: CrewEnd::Unpaid,
                 ..
@@ -283,6 +288,13 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             out,
             "  {} crews went home unpaid.",
             grouped(i128::from(tally.unpaid))
+        )?;
+    }
+    if tally.unsupplied > 0 {
+        writeln!(
+            out,
+            "  Parties ran out of supply {} times.",
+            grouped(i128::from(tally.unsupplied))
         )?;
     }
     // Each war once, whichever side is hostile. Counted for the report

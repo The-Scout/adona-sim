@@ -210,6 +210,7 @@ fn paid_weekly() -> Rules {
     Rules {
         pay_every: Some(Span(WEEK)),
         claim_after: Some(Span(3 * DAY)),
+        ..Rules::default()
     }
 }
 
@@ -395,7 +396,7 @@ fn a_crew_that_goes_unpaid_on_the_road_stops_there() {
     // coin an hour, rounded down. The rival has enough for one hour.
     let hourly = Rules {
         pay_every: Some(Span(3_600)),
-        claim_after: None,
+        ..Rules::default()
     };
     let (mut world, land) = land(hourly, 5);
     let party = land.band;

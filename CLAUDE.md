@@ -39,7 +39,9 @@ event instead of polling), `holding.rs` (a rule kept true by looking
 again at just the places a change touches, with the checker proving from
 the state alone that no place was missed), `crews.rs` (a cost paid in
 real people and real money, with the consequence of not paying built in
-so that no cap needs writing), `rules.rs` (a world-wide
+so that no cap needs writing), `supply.rs` (a recurring cost taken
+whole or not at all, so a party is never left half supplied and a
+shortage is reported once, when it starts), `rules.rs` (a world-wide
 setting that is off until the scenario sets it, so no number in the core
 belongs to any one setting), `layout.rs` (a generator that is a pure
 function of the dice and a spec, and returns a plan for the caller to

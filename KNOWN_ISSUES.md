@@ -24,9 +24,18 @@ what is done). Until war lands there, the viewer and the demo run on
   being there and holding too, whatever the two parties are made of, and
   a single cart can hold a town against an army. Strength, engagements
   and losses are the next piece of war.
-- A crew costs its pay and the hands it takes from its home, and that is
-  all. It eats nothing in the field, so a garrison cannot be starved out,
-  and a thing that works itself costs nothing to keep. Supplies are next.
+- Being out of supply costs a party its hold on ground and nothing else.
+  Its crew does not go home, it moves as fast as ever, and nothing wears
+  out. Once it is supplied again it does not go back to holding by
+  itself: somebody has to order it to. What want of supply does to a
+  party in a fight comes with fighting.
+- A party draws its supplies only from what it carries and from its
+  owner's goods lying where it stands. It does not buy for itself at a
+  market, take from an ally or live off the land, and nothing sends
+  supplies after a force on the march unless a round was set up to.
+- What a design lists as upkeep is on top of what its crew eats. The
+  crew's people are still counted among their home's households and are
+  fed there, however far away the party stands.
 - A crew that is sent home or goes unpaid is back among its home's
   workers at once, however far away the party stands. People are counted
   and not followed, so there is no walk home.

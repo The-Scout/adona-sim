@@ -1,7 +1,7 @@
 {
   "seed": 2026,
   "calendar": { "seconds_per_day": 86400, "days_per_year": 360 },
-  "rules": { "claim_after": 432000, "pay_every": 604800 },
+  "rules": { "claim_after": 432000, "pay_every": 604800, "supply_every": 604800 },
   "currencies": ["coin"],
   "modes": [{ "key": "road", "name": "Road" }],
   "methods": [
@@ -43,7 +43,15 @@
       "capacity": { "quarrying": 1 }
     },
     { "key": "cart", "name": "Stone cart", "mass": 400000, "carries": 2000000, "speeds": { "road": 2000 } },
-    { "key": "watch", "name": "Watch company", "mass": 2000000, "speeds": { "road": 1500 }, "crew": 12 }
+    {
+      "key": "watch",
+      "name": "Watch company",
+      "mass": 2000000,
+      "carries": 100000,
+      "speeds": { "road": 1500 },
+      "crew": 12,
+      "upkeep": [{ "commodity": "bread", "quantity": 7 }]
+    }
   ],
   "recipes": [
     {
@@ -125,6 +133,7 @@
         { "commodity": "wheat", "grade": 1, "quantity": 4000000 },
         { "commodity": "flax", "grade": 1, "quantity": 4000000 }
       ],
+      "stock": [{ "owner": "@controller", "commodity": "bread", "grade": 1, "quantity": 21 }],
       "works": [
         { "key": "fields", "owner": "@controller", "design": "wheatland" },
         { "key": "flax", "owner": "@controller", "design": "flaxland" },
@@ -141,7 +150,8 @@
             { "duty": "sell", "commodity": "wheat", "floor": 1 },
             { "duty": "sell", "commodity": "flax", "floor": 1 },
             { "duty": "make", "works": "fields", "recipe": "reap", "upto": 1500, "from": 600 },
-            { "duty": "make", "works": "flax", "recipe": "pull", "upto": 200, "from": 80 }
+            { "duty": "make", "works": "flax", "recipe": "pull", "upto": 200, "from": 80 },
+            { "duty": "buy", "commodity": "bread", "upto": 14, "spends": 100, "at_most": 60 }
           ]
         },
         {
@@ -192,7 +202,7 @@
               "at": "@seat",
               "rest": 21600,
               "loads": [
-                { "commodity": "bread", "fill": 72 },
+                { "commodity": "bread", "keep": 14, "fill": 72 },
                 { "commodity": "cloth", "fill": 9 }
               ]
             }
@@ -215,7 +225,7 @@
           "at": "@seat",
           "every": 86400,
           "duties": [
-            { "duty": "buy", "commodity": "bread", "upto": 48, "spends": 100, "at_most": 60 },
+            { "duty": "buy", "commodity": "bread", "upto": 72, "spends": 100, "at_most": 60 },
             { "duty": "buy", "commodity": "cloth", "upto": 6, "spends": 100, "at_most": 240 }
           ]
         }
@@ -225,8 +235,21 @@
       "key": "post",
       "name": "Post",
       "tags": ["post"],
-      "works": [{ "key": "watch", "owner": "@controller", "design": "watch" }],
-      "garrisons": [{ "members": ["watch"], "raised": "@seat" }]
+      "stock": [{ "owner": "@controller", "commodity": "bread", "grade": 1, "quantity": 21 }],
+      "works": [
+        { "key": "watch", "owner": "@controller", "design": "watch" },
+        { "key": "cart", "owner": "@controller", "design": "cart" }
+      ],
+      "garrisons": [{ "members": ["watch"], "raised": "@seat" }],
+      "rounds": [
+        {
+          "carts": ["cart"],
+          "stops": [
+            { "at": "@here", "rest": 172800 },
+            { "at": "@seat", "rest": 172800, "loads": [{ "commodity": "bread", "keep": 14, "fill": 21 }] }
+          ]
+        }
+      ]
     },
     { "key": "crossroads", "name": "Crossroads", "tags": ["crossroads"] },
     {

@@ -243,8 +243,19 @@ pub struct DesignSpec {
     /// party. Zero means it works itself. See [`crate::crews`].
     #[serde(default)]
     pub crew: u64,
+    /// What one of these uses up in every supply period while it is a
+    /// member of a party. See [`crate::supply`].
+    #[serde(default)]
+    pub upkeep: Vec<Keep>,
     #[serde(default)]
     pub tags: BTreeSet<String>,
+}
+
+/// Goods used up by being in service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Keep {
+    pub commodity: CommodityId,
+    pub quantity: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -571,6 +582,15 @@ impl Catalog {
             self.method(*method)?;
             if *lines == 0 {
                 return Err(SimError::InvalidDefinition("a capacity must be above zero"));
+            }
+        }
+        let mut kept = BTreeSet::new();
+        for keep in &spec.upkeep {
+            self.commodity(keep.commodity)?;
+            if keep.quantity == 0 || !kept.insert(keep.commodity) {
+                return Err(SimError::InvalidDefinition(
+                    "upkeep lists each kind of goods once, in a quantity above zero",
+                ));
             }
         }
         // Same reason for the clone as in `add_commodity`.

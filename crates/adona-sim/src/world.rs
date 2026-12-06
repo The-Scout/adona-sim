@@ -69,6 +69,8 @@ pub enum Wake {
     Claim(PlaceId),
     /// A party's crew is due its pay.
     Pay(PartyId),
+    /// A party uses up what a supply period takes.
+    Supply(PartyId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -366,6 +368,7 @@ impl World {
             Wake::Round(round) => self.run_round(round, key),
             Wake::Claim(place) => self.run_claim(place, key),
             Wake::Pay(party) => self.run_pay(party, key),
+            Wake::Supply(party) => self.run_supply(party, key),
         }
     }
 
@@ -766,6 +769,7 @@ impl World {
         self.find_relation_violations(&mut out);
         self.find_holding_violations(&mut out, &mut waiting);
         self.find_crew_violations(&mut out, &mut waiting);
+        self.find_supply_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(

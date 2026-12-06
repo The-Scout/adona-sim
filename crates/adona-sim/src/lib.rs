@@ -45,7 +45,9 @@
 //! - **An army is people.** A party whose members take people to work
 //!   them is manned from the workers of a place, who are then not there
 //!   to be hired, and are paid by its owner at their home's wage. An
-//!   owner that cannot pay loses them. See [`crews`].
+//!   owner that cannot pay loses them. What a party uses up in service
+//!   has to reach it, and one that goes without holds no ground. See
+//!   [`crews`] and [`supply`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -101,6 +103,7 @@ pub mod scenario;
 pub mod snapshot;
 pub mod stewards;
 pub mod storage;
+pub mod supply;
 pub mod things;
 pub mod time;
 pub mod world;

@@ -26,6 +26,10 @@ pub struct Rules {
     /// of the place they were raised from. `None` means crews serve
     /// unpaid. See [`crate::crews`].
     pub pay_every: Option<Span>,
+    /// How long a supply period is: how often a party uses up what its
+    /// members' designs list. `None` means nothing is used up in
+    /// service. See [`crate::supply`].
+    pub supply_every: Option<Span>,
 }
 
 impl crate::world::World {

@@ -139,9 +139,22 @@ cannot meet a pay day loses the crew, and with it whatever ground the
 party was holding. Nothing caps the size of an army; what an actor earns
 and how many people it has do that.
 
+And so is what an army uses. A design can list goods that one of it uses
+up in every supply period while it serves in a party: rations, fuel,
+shot, spares. On each supply day the party takes all of that from its
+owner's goods, first from what it carries and then from what lies where it
+stands, or it takes nothing and is out of supply. A party out of supply
+can hold no ground until a supply day finds it everything again. It can
+still move, which is how it gets back to its stores. So a garrison has to
+be reached by whatever carries its supplies, and a force that marches onto
+an enemy's ground has to bring its own. In the shipped scenario each watch
+eats seven kilos of bread a week, the outlying posts are kept fed by a
+cart from their league's seat, and the watch that marches on the quarry
+packs its bread before it goes.
+
 Still to move over from the legacy crate, roughly in this order: the rest
-of war (fighting, supply), what each actor knows, faction decision-making,
-and contracts. Until then nothing in the new core fights, and nothing
+of war (fighting, seizing what stands on taken ground), what each actor
+knows, faction decision-making, and contracts. Until then nothing in the new core fights, and nothing
 decides for itself to march, to garrison or to set up a round: those
 happen by command or because the scenario starts that way.
 

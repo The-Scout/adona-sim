@@ -175,7 +175,7 @@ impl Action {
             | Action::Unstow {
                 quantity: Some(_), ..
             } => &[Resource::Things],
-            Action::FormParty { .. } => &[Resource::Parties],
+            Action::FormParty { .. } => &[Resource::Parties, Resource::BookedWakes],
             Action::Travel { .. } => &[Resource::BookedWakes],
             Action::StartJob { .. } => &[Resource::Jobs, Resource::BookedWakes],
             // A trade can leave the buyer with a new pile, and what does
@@ -187,6 +187,9 @@ impl Action {
             // Room for the steward itself is seen to where it is known
             // whether there is one already.
             Action::Instruct { .. } | Action::SetRound { .. } => &[],
+            // A party that uses supplies books its supply day when it
+            // gains its first member that does.
+            Action::JoinParty { .. } => &[Resource::BookedWakes],
             // Any change to who holds a place, or who is at war, can set
             // a claim running, and a claim books a wake.
             Action::Hold { .. }
@@ -207,7 +210,6 @@ impl Action {
             | Action::Destroy { .. }
             | Action::StopJob { .. }
             | Action::SetTaxes { .. }
-            | Action::JoinParty { .. }
             | Action::Halt { .. } => &[],
         }
     }

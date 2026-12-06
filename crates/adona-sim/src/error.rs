@@ -59,6 +59,9 @@ pub enum SimError {
     /// The party has a crew, which must be sent home before its members
     /// change.
     Manned(PartyId),
+    /// The party's last supply day found too little, and it can hold no
+    /// ground until one finds enough.
+    OutOfSupply(PartyId),
     /// A crew was to be raised from a place with no people.
     NobodyLivesThere(PlaceId),
     /// A crew was to be raised from a place with too few people free.
@@ -219,6 +222,7 @@ impl std::fmt::Display for SimError {
             Oneself => write!(f, "this takes two different actors"),
             Unmanned(party) => write!(f, "{party} has no crew"),
             Manned(party) => write!(f, "{party} has a crew, which must be sent home first"),
+            OutOfSupply(party) => write!(f, "{party} is out of supply"),
             NobodyLivesThere(place) => write!(f, "nobody lives at {place}"),
             TooFewPeople {
                 place,

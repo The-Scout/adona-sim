@@ -23,6 +23,7 @@ use crate::ids::*;
 use crate::limits::Resource;
 use crate::places::Position;
 use crate::routes::{distance_covered, travel_time, Distance, Step};
+use crate::supply::Supply;
 use crate::things::{Body, Holder};
 use crate::time::SimTime;
 use crate::world::{Wake, World};
@@ -63,6 +64,9 @@ pub struct Party {
     /// The people serving with it, if it has been manned.
     #[serde(default)]
     pub crew: Option<Crew>,
+    /// Its supply clock, while its members use anything up.
+    #[serde(default)]
+    pub supply: Option<Supply>,
 }
 
 /// Where a party on a route is right now.
@@ -262,6 +266,7 @@ impl World {
                 whereabouts,
                 plan: VecDeque::new(),
                 crew: None,
+                supply: None,
             },
         );
         self.index_party(id, whereabouts);
@@ -273,6 +278,7 @@ impl World {
         for member in distinct {
             self.hand_over(member, None, owner, Holder::Party(id))?;
         }
+        self.start_supply(id)?;
         Ok(id)
     }
 
@@ -310,6 +316,7 @@ impl World {
         }
         self.check_member(owner, place, thing)?;
         self.hand_over(thing, None, owner, Holder::Party(party))?;
+        self.start_supply(party)?;
         Ok(())
     }
 
@@ -330,7 +337,10 @@ impl World {
         self.hand_over(thing, None, record.owner, Holder::Place(place))?;
         if self.things.at(Holder::Party(party)).next().is_none() {
             self.unindex_party(party, Whereabouts::At(place));
-            self.parties.remove(&party);
+            // A party that is gone has no supply day to come.
+            if let Some(supply) = self.parties.remove(&party).and_then(|gone| gone.supply) {
+                self.agenda.cancel(supply.wake);
+            }
             self.emit(EventKind::PartyDisbanded { party, place });
             self.round_lost_its_party(party)?;
             self.lift_hold(party, place)?;

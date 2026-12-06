@@ -117,6 +117,7 @@ impl World {
             return Err(SimError::NothingToDo);
         }
         self.must_be_manned(party)?;
+        self.must_be_supplied(party)?;
         self.holding.insert((place, party), owner);
         self.emit(EventKind::PartyHolding { party, place });
         self.reckon(place)
