@@ -41,7 +41,10 @@
 //!   packed from the actor's goods where it stood, and holds the place
 //!   when it gets there if it still reckons so. No more parties go
 //!   than can pack what they were told to, and none if none can, and
-//!   nothing leaves a place that is being fought over. Once it is holding the actor's
+//!   nothing leaves a place that is being fought over. Nor does it
+//!   take a way across the ground of someone the actor is at peace
+//!   with who would mind a force that size coming (see
+//!   [`crate::tempers`]): it looks for somewhere else to go. Once it is holding the actor's
 //!   own ground, the column is that place's guard.
 //! - It **falls back**, with the same leave. A party standing at one of
 //!   the actor's places that is out of supply, where nothing of the
@@ -364,9 +367,11 @@ impl World {
     }
 
     /// A column standing at the place it was sent to holds it, if it is
-    /// fit to and, with everything of the actor's that is there or
-    /// still coming, reckons it can beat the enemies it finds. If not
-    /// it goes back where it came from and is a column no longer. With
+    /// fit to, the place has not passed meanwhile to someone the actor
+    /// is at peace with, and, with everything of the actor's that is
+    /// there or still coming, it reckons it can beat the enemies it
+    /// finds. If not it goes back where it came from and is a column no
+    /// longer. With
     /// nothing to say what odds it wants, an even match will do.
     fn look_and_hold(
         &mut self,
@@ -403,7 +408,8 @@ impl World {
         // A party with no crew or out of supply can hold nothing, and
         // is better off back where its supplies are.
         let fit = self.must_be_manned(party).is_ok() && self.must_be_supplied(party).is_ok();
-        if fit && can_win(ours, theirs, odds)? {
+        let wanted = !self.passed_to_a_friend(actor, errand.to, theirs)?;
+        if fit && wanted && can_win(ours, theirs, odds)? {
             return self.hold_if_able(party, errand.to);
         }
 
@@ -418,6 +424,32 @@ impl World {
             });
         }
         Ok(())
+    }
+
+    /// Whether a place a column was sent to has since passed to someone
+    /// the actor is at peace with, leaving the column nothing to do
+    /// there: no enemy stands at it to be fought, or the one whose
+    /// ground it now is would take a party holding on it amiss (see
+    /// [`crate::tempers`]). The column is standing there, so this is
+    /// what it sees and not what the actor remembered when it sent it.
+    /// Free ground and the actor's own are never so.
+    fn passed_to_a_friend(
+        &self,
+        actor: ActorId,
+        place: PlaceId,
+        theirs: Weight,
+    ) -> Result<bool, SimError> {
+        let Some(controller) = self.place(place)?.controller else {
+            return Ok(false);
+        };
+        if controller == actor || self.at_war(actor, controller) {
+            return Ok(false);
+        }
+        let minded = self
+            .tempers
+            .get(&controller)
+            .is_some_and(|temper| temper.holding);
+        Ok(minded || (theirs.strength == 0 && theirs.can_take == 0))
     }
 
     /// Sets a party marching from the place it stands at to another, as
@@ -863,6 +895,52 @@ impl World {
         Ok(Some(moves))
     }
 
+    /// Whether marching these parties along this way would take them
+    /// across ground of someone the actor is at peace with who minds a
+    /// party of their strength coming (see [`crate::tempers`]). Whose
+    /// ground it is, is as far as the actor knows. What the other minds
+    /// is taken to be common knowledge: a temper nobody knew of would
+    /// warn nobody off.
+    fn gives_offence(
+        &self,
+        actor: ActorId,
+        column: &[PartyId],
+        steps: &[Step],
+    ) -> Result<bool, SimError> {
+        if self.tempers.is_empty() {
+            return Ok(false);
+        }
+        // Each party is judged as it arrives, so the strongest decides:
+        // by what it is on ground that is not its own, which is what it
+        // will be standing on.
+        let mut strongest: u64 = 0;
+        for party in column {
+            strongest = strongest.max(self.weight_of(&[*party])?.strength);
+        }
+        for step in steps {
+            let controller = match self.known.get(&(actor, step.to)) {
+                Some(Known::Watching) => self.place(step.to)?.controller,
+                Some(Known::Remembered(memory)) => memory.controller,
+                None => None,
+            };
+            let Some(controller) = controller else {
+                continue;
+            };
+            if controller == actor || self.at_war(actor, controller) {
+                continue;
+            }
+            let minded = self
+                .tempers
+                .get(&controller)
+                .and_then(|temper| temper.trespass)
+                .is_some_and(|least| strongest >= least);
+            if minded {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     /// Sends what one of the actor's places can spare to the nearest
     /// place that wants it and that it reckons it can win at: one of
     /// the actor's own before anyone else's.
@@ -945,7 +1023,11 @@ impl World {
             // A way with more legs than one order may have is not one
             // the actor could have ordered either.
             match self.fastest_way(&speeds, place, target)? {
-                Some(steps) if !steps.is_empty() && steps.len() <= longest => {
+                Some(steps)
+                    if !steps.is_empty()
+                        && steps.len() <= longest
+                        && !self.gives_offence(actor, &column, &steps)? =>
+                {
                     way = Some((target, steps));
                     break;
                 }

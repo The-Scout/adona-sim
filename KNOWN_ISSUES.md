@@ -56,9 +56,21 @@ viewer runs on `crates/adona-sim-legacy`.
 - A grudge that has an end is kept alive only by the other still
   holding a place the actor controls. Ground already lost does not
   count, so an actor with a short memory forgives being robbed of it.
-- Nobody weighs another's temper before acting. A marshal leaves an
-  actor it is not at war with alone because it is not at war with it,
-  not because of what would follow, and nothing decides to risk it.
+- A marshal weighs another's temper in two ways only. It will not
+  send a column by a way that crosses ground it knows to be a
+  peaceful neighbour's who minds that strength, and a column that
+  finds the place it was sent to has become such a neighbour's comes
+  home. It goes by what its actor knows, so a column can still walk
+  into ground that changed hands since. Nothing decides to risk a
+  temper on purpose, and tempers are taken to be known to everyone.
+- `scenarios/adona.json` is a first draft and its numbers are
+  placeholders: what each unit costs, weighs and is worth in a fight,
+  which grade of material units are built from, how many people live
+  where, how rich each power starts, and each marshal's orders, which
+  stand in for a doctrine. Every power fields one kind of unit beyond
+  its starting garrison. The middle power makes its units in one step
+  from what is in the ground. After the third year nothing moves, for
+  want of scouting (above).
 - Nothing can be taken from an actor one is not at war with, so there
   is no robbing it short of provoking it. Coming to look, with less
   than it minds, is all that can be done quietly.

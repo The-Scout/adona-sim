@@ -16,6 +16,7 @@ use adona_sim::parties::Whereabouts;
 use adona_sim::places::{PeopleSpec, PlaceSpec, Position, Taxes};
 use adona_sim::routes::{Distance, RouteSpec};
 use adona_sim::rules::{Fighting, Rules};
+use adona_sim::tempers::Temper;
 use adona_sim::things::Holder;
 use adona_sim::time::{Calendar, SimTime, Span};
 use adona_sim::{Action, SimError, World, WorldBuilder};
@@ -71,6 +72,8 @@ struct Making {
     raid: bool,
     /// Whether the ford is Red's from the start and not nobody's.
     ford_is_reds: bool,
+    /// Whether the ford is Green's from the start.
+    ford_is_greens: bool,
 }
 
 impl Default for Making {
@@ -85,6 +88,7 @@ impl Default for Making {
             green_bread: 0,
             raid: false,
             ford_is_reds: false,
+            ford_is_greens: false,
         }
     }
 }
@@ -161,7 +165,10 @@ fn march(making: Making) -> (World, March) {
         &mut b,
         "ford",
         20_000,
-        making.ford_is_reds.then_some(red),
+        making
+            .ford_is_reds
+            .then_some(red)
+            .or(making.ford_is_greens.then_some(green)),
         None,
     );
     let town = place(&mut b, "town", 50_000, Some(blue), Some(town_folk));
@@ -931,6 +938,133 @@ fn a_garrison_that_cannot_be_fed_falls_back_and_goes_out_again() {
     until(&mut world, 6 * DAY + TO_FORD);
     assert!(world.is_holding(garrison));
     assert_eq!(world.place(m.ford).unwrap().controller, Some(m.red));
+}
+
+#[test]
+fn a_marshal_keeps_off_the_ground_of_a_neighbour_who_would_mind() {
+    // The ford, which the road to the town goes through, is Green's.
+    // Red and Green are at peace, and Green minds a party thirty strong
+    // or more coming to anything of its.
+    let (mut world, m) = march(Making {
+        ford_is_greens: true,
+        ..Making::default()
+    });
+    let minds = |trespass| Action::Temper {
+        temper: Some(Temper {
+            war: false,
+            holding: false,
+            trespass: Some(trespass),
+            lasts: None,
+        }),
+    };
+    give(&mut world, m.green, minds(30));
+    appoint(&mut world, &m, guard_and_strike(&m));
+
+    // The three pikes the fort can spare are thirty strong and could
+    // beat the town's one. They stay at home, and Green has nothing to
+    // resent.
+    let events = until(&mut world, 3 * DAY);
+    assert_eq!(formed(&events).len(), 2);
+    assert_eq!(sent(&events), vec![]);
+    assert!(!world.at_war(m.red, m.green));
+
+    // Green lets it be known that it minds thirty-one and over. The
+    // next review sends them, they pass the ford, and Green is still at
+    // peace with Red when they are holding the town.
+    give(&mut world, m.green, minds(31));
+    let events = until(&mut world, 4 * DAY);
+    let column = match sent(&events).as_slice() {
+        [(column, from, to)] if (*from, *to) == (m.fort, m.town) => *column,
+        other => panic!("expected one column for the town, got {other:?}"),
+    };
+    let events = until(&mut world, 4 * DAY + TO_TOWN);
+    assert!(world.is_holding(column));
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, EventKind::Provoked { .. })));
+    assert!(!world.at_war(m.red, m.green));
+}
+
+#[test]
+fn a_column_turns_back_from_ground_that_has_passed_to_a_friend() {
+    // Red's orders are to take free ground, and the ford is nobody's as
+    // far as Red knows. Green, at peace with everyone, minds anybody
+    // else's party holding what is its.
+    let (mut world, m) = march(Making::default());
+    let mut orders = guard_and_strike(&m);
+    orders.strike = Some(Strike {
+        odds: 100,
+        packs: 0,
+        free_ground: true,
+    });
+    appoint(&mut world, &m, orders);
+    give(
+        &mut world,
+        m.green,
+        Action::Temper {
+            temper: Some(Temper {
+                war: false,
+                holding: true,
+                trespass: None,
+                lasts: None,
+            }),
+        },
+    );
+
+    // Green gets to the ford first, with one pike, and so the ford is
+    // Green's before Red's marshal has looked at anything.
+    let first = vec![m.green_pikes[0]];
+    let greens = party_of(
+        world
+            .apply(&by(m.green, Action::FormParty { members: first }))
+            .unwrap(),
+    );
+    give(&mut world, m.green, Action::Muster { party: greens });
+    let speeds = world.party_speeds(greens).unwrap();
+    let steps = world
+        .fastest_way(&speeds, m.fort, m.ford)
+        .unwrap()
+        .expect("a road joins them");
+    give(
+        &mut world,
+        m.green,
+        Action::Travel {
+            party: greens,
+            steps,
+        },
+    );
+    until(&mut world, TO_FORD);
+    give(&mut world, m.green, Action::Hold { party: greens });
+    assert_eq!(world.place(m.ford).unwrap().controller, Some(m.green));
+
+    // Red has nobody there to see it, and sends its three all the same.
+    let events = until(&mut world, DAY);
+    let column = match sent(&events).as_slice() {
+        [(column, from, to)] if (*from, *to) == (m.fort, m.ford) => *column,
+        other => panic!("expected one column for the ford, got {other:?}"),
+    };
+
+    // Standing at the ford they can see whose it is. There is nobody
+    // there to fight and nothing to take, so they do not hold: they go
+    // home, and Green has nothing to resent.
+    let events = until(&mut world, DAY + TO_FORD);
+    assert!(events.contains(&EventKind::ColumnTurnedBack {
+        party: column,
+        at: m.ford,
+        to: m.fort,
+    }));
+    assert!(!world.is_holding(column));
+    assert!(!events
+        .iter()
+        .any(|event| matches!(event, EventKind::Provoked { .. })));
+    assert!(!world.at_war(m.red, m.green));
+    assert_eq!(world.place(m.ford).unwrap().controller, Some(m.green));
+
+    // And Red knows now whose the ford is, so it is not sent for again.
+    let seen = world.knows(m.red, m.ford).unwrap().unwrap();
+    assert_eq!(seen.controller, Some(m.green));
+    let events = until(&mut world, 2 * DAY + TO_FORD);
+    assert!(sent(&events).iter().all(|(_, _, to)| *to != m.ford));
 }
 
 #[test]
