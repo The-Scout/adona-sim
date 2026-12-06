@@ -234,6 +234,27 @@ pub enum EventKind {
         by: ActorId,
         on: ActorId,
     },
+    /// An actor left standing orders for its forces, or changed them.
+    MarshalAppointed {
+        actor: ActorId,
+    },
+    /// An actor ended the standing orders for its forces.
+    MarshalDismissed {
+        actor: ActorId,
+    },
+    /// A marshal sent a party from one place to hold another.
+    ColumnSent {
+        party: PartyId,
+        from: PlaceId,
+        to: PlaceId,
+    },
+    /// A party a marshal had sent found more at `at` than it was sent to
+    /// beat, and set off back to `to`.
+    ColumnTurnedBack {
+        party: PartyId,
+        at: PlaceId,
+        to: PlaceId,
+    },
     /// Two actors who were at war are at peace: `by` was the last of them
     /// to stop being hostile.
     PeaceMade {

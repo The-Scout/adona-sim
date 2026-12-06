@@ -213,15 +213,34 @@ carries the day it was seen and who passed it on. A scenario can start an
 actor off knowing the whole map as it stands on the first day. In the
 shipped scenario each league starts that way, the league that loses its
 quarry knows who took it and with what, and the third league, with nobody
-near, goes on believing the quarry is where it was. Nothing in the world
-acts on what is known yet. This is what whatever decides for an actor will
-be allowed to see.
+near, goes on believing the quarry is where it was. This is what whatever
+decides for an actor is allowed to see.
 
-Still to move over from the legacy crate, roughly in this order: faction
-decision-making, and contracts. Until then
-nothing decides for itself to march, to garrison, to attack, to seize or
-to set up a round: those happen by command or because the scenario starts
-that way.
+Forces can be left to look after themselves. An actor can leave a
+marshal standing orders for one kind of unit: how many are to guard each
+place it controls, how many it may have under arms in all, and whether
+whatever is beyond the guard takes the field. At every review the marshal
+forms up what stands loose at the actor's places, mans it from the people
+there and has it hold. With leave to strike it sends whole parties that
+can be spared, first to any place of the actor's own that has an enemy at
+it or too small a guard, and otherwise against the nearest enemy place
+where it reckons it would win by the margin its orders ask for, carrying
+the supplies they say to pack. A marshal can do nothing its actor could
+not have ordered by hand, and it goes by what the actor knows, not by how
+things are. A column judges the defenders by what was last seen of them,
+and looks again when it arrives: if it finds more than it was sent to
+beat it turns round and comes home, and what it saw is what the actor
+knows from then on. In the shipped scenario each league has an armoury at
+its seat that turns dressed stone into watch companies, and a marshal. Left
+alone, the first watch each league raises goes to guard its own quarry;
+the next ones march on each other's quarries, find them guarded, and come
+back; and inside a hundred days three places have changed hands with
+nobody giving an order.
+
+Still to move over from the legacy crate: contracts. A marshal is the
+hands and not the head: it carries out standing orders, and nothing yet
+changes those orders, makes peace, decides what to build, or sets up a
+supply round.
 
 ## Safety limits
 

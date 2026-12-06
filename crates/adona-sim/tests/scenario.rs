@@ -9,6 +9,7 @@ mod common;
 use adona_sim::events::{Event, EventKind, EventSink, Reason};
 use adona_sim::ids::{PartyId, PlaceId, ThingId};
 use adona_sim::limits::Resource;
+use adona_sim::marshals::{Orders, Strike};
 use adona_sim::parties::Whereabouts;
 use adona_sim::rounds::Round;
 use adona_sim::scenario::ScenarioError;
@@ -33,6 +34,29 @@ fn changed(change: impl FnOnce(&mut Value)) -> Result<World, ScenarioError> {
     let mut value: Value = serde_json::from_str(THREE_LEAGUES).unwrap();
     change(&mut value);
     Scenario::from_json(&value.to_string())?.build()
+}
+
+/// The shipped scenario with nobody left to decide anything: no league
+/// has standing orders for its forces, and no armoury is told to make
+/// more of them. What a test then orders by hand is all that happens.
+fn quiet() -> World {
+    changed(|scenario| {
+        for actor in scenario["actors"].as_array_mut().unwrap() {
+            actor.as_object_mut().unwrap().remove("marshal");
+        }
+        for kind in scenario["kinds"].as_array_mut().unwrap() {
+            let Some(stewards) = kind.get_mut("stewards").and_then(Value::as_array_mut) else {
+                continue;
+            };
+            for steward in stewards {
+                steward["duties"]
+                    .as_array_mut()
+                    .unwrap()
+                    .retain(|duty| duty["recipe"] != json!("arm"));
+            }
+        }
+    })
+    .expect("the scenario builds without its marshals")
 }
 
 /// The round that starts from a place, and its second stop.
@@ -128,8 +152,8 @@ fn a_scenario_builds_the_world_it_describes() {
             format!("Bakers of {}", town.name)
         );
         assert_eq!(world.funds(bakers).unwrap().0, 200_000);
-        // Four works, and the league's three weeks of bread for the watch.
-        assert_eq!(world.things().at(Holder::Place(town.id)).count(), 5);
+        // Five works, and the league's three weeks of bread for the watch.
+        assert_eq!(world.things().at(Holder::Place(town.id)).count(), 6);
         assert_eq!(world.deposits_at(town.id).count(), 2);
         assert!(world.steward_at(bakers, town.id).is_some());
         assert!(world
@@ -162,8 +186,8 @@ fn a_scenario_builds_the_world_it_describes() {
         );
         // What the quarry has its league buy at the seat was added to
         // the orders the seat already had: one steward there, with the
-        // town's five duties and the quarry's two.
-        assert_eq!(world.steward_at(league, seat).unwrap().tasks.len(), 7);
+        // town's six duties and the quarry's two.
+        assert_eq!(world.steward_at(league, seat).unwrap().tasks.len(), 8);
         assert_eq!(world.steward_at(league, quarry.id).unwrap().tasks.len(), 4);
     }
     // Every quarry has its stone cart and every post its supply cart.
@@ -244,6 +268,31 @@ fn a_scenario_builds_the_world_it_describes() {
         .collect();
     assert!(sizes.len() > 1);
 
+    // Each league has left its forces standing orders: a watch on every
+    // place, no more than ten under arms, and whatever can be spared
+    // sent where it is half as good again as what it expects to meet,
+    // with four weeks' bread.
+    let watch = world.catalog().design_by_key("watch").unwrap();
+    assert_eq!(world.count(Resource::Marshals), 3);
+    for league in &leagues {
+        let marshal = world.marshal_of(*league).expect("a league has a marshal");
+        assert_eq!(marshal.every, Span(DAY));
+        assert_eq!(
+            marshal.orders,
+            Orders {
+                design: watch,
+                guard: 1,
+                most: Some(10),
+                strike: Some(Strike {
+                    odds: 150,
+                    packs: 4,
+                    free_ground: false,
+                }),
+            }
+        );
+        assert!(marshal.columns.is_empty());
+    }
+
     // Each league starts with the lie of the land. It watches the places
     // it controls and knows every other as it stands on the first day,
     // down to the watch an enemy keeps in its towns.
@@ -310,7 +359,7 @@ impl EventSink for Tally {
 
 #[test]
 fn a_built_scenario_runs_on_its_own() {
-    let mut world = leagues();
+    let mut world = quiet();
     let supply = total_money(&world);
     let towns = tagged(&world, "town").count() as i64;
     let living = |world: &World| -> u64 {
@@ -391,6 +440,85 @@ fn a_built_scenario_runs_on_its_own() {
     }
 }
 
+#[test]
+fn leagues_left_to_themselves_go_to_war() {
+    let mut world = leagues();
+    let supply = total_money(&world);
+    let mut events: Vec<Event> = Vec::new();
+    world.advance(SimTime(100 * DAY), &mut events).unwrap();
+    world.check().unwrap();
+    // Nobody gave an order, and no money was made or lost by any of it.
+    assert_eq!(world.inputs_applied(), 0);
+    assert_eq!(total_money(&world), supply);
+
+    let name = |place: PlaceId| world.place(place).unwrap().name.clone();
+    let league = |actor| world.actor(actor).unwrap().key.clone();
+    let mut sent = 0;
+    let mut turned_back = 0;
+    let mut reliefs: Vec<(String, String)> = Vec::new();
+    let mut taken: Vec<(String, String, String)> = Vec::new();
+    for event in &events {
+        match event.kind {
+            EventKind::ColumnSent { party, to, .. } => {
+                sent += 1;
+                // Where a league sent one of its own places a guard.
+                let Some(owner) = events.iter().find_map(|formed| match formed.kind {
+                    EventKind::PartyFormed {
+                        party: this, owner, ..
+                    } if this == party => Some(owner),
+                    _ => None,
+                }) else {
+                    continue;
+                };
+                if tagged(&world, "quarry").any(|quarry| quarry.id == to) && reliefs.len() < 3 {
+                    reliefs.push((league(owner), name(to)));
+                }
+            }
+            EventKind::ColumnTurnedBack { .. } => turned_back += 1,
+            EventKind::PlaceTaken {
+                place,
+                from: Some(from),
+                by,
+            } => taken.push((name(place), league(from), league(by))),
+            _ => {}
+        }
+    }
+    let told = |rows: &[(&str, &str)]| -> Vec<(String, String)> {
+        rows.iter()
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .collect()
+    };
+    // The first watch each armoury turns out goes to that league's own
+    // quarry, which had no guard.
+    assert_eq!(
+        reliefs,
+        told(&[
+            ("north", "Greyface"),
+            ("west", "Quarry 2"),
+            ("east", "Quarry 1")
+        ])
+    );
+    // The next ones go after each other's quarries, find them guarded
+    // now, and come home again without a fight.
+    assert!(turned_back >= 3, "{turned_back}");
+    assert!(sent > turned_back);
+    // Once two can go together they are sent where one watch was seen,
+    // and three places change hands inside the first hundred days: the
+    // East loses its seat and its quarry, and takes the North's quarry.
+    let taken: Vec<(&str, &str, &str)> = taken
+        .iter()
+        .map(|(place, from, by)| (place.as_str(), from.as_str(), by.as_str()))
+        .collect();
+    assert_eq!(
+        taken,
+        vec![
+            ("Quarry 1", "east", "west"),
+            ("Eastmere", "east", "north"),
+            ("Greyface", "north", "east"),
+        ]
+    );
+}
+
 /// The quarry face at a quarry: the one thing there with a part fitted.
 fn face_at(world: &World, quarry: PlaceId) -> ThingId {
     world
@@ -412,7 +540,7 @@ fn watch_at(world: &World, place: PlaceId) -> PartyId {
 
 #[test]
 fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
-    let mut world = leagues();
+    let mut world = quiet();
     let supply = total_money(&world);
     let north = world.actor_by_key("north").unwrap();
     let east = world.actor_by_key("east").unwrap();
@@ -607,7 +735,7 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
 
 #[test]
 fn a_garrison_on_its_own_ground_beats_off_an_even_attack() {
-    let mut world = leagues();
+    let mut world = quiet();
     let supply = total_money(&world);
     let north = world.actor_by_key("north").unwrap();
     let east = world.actor_by_key("east").unwrap();

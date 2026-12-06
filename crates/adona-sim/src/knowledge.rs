@@ -24,8 +24,9 @@
 //! where control changes hands, and a memory is written only at the
 //! moment an actor stops watching.
 //!
-//! Nothing in the world acts on what is known yet. This is what whatever
-//! decides for an actor is allowed to see.
+//! This is what whatever decides for an actor is allowed to see. A
+//! marshal (see [`crate::marshals`]) picks where to send an actor's
+//! forces from it and from nothing else.
 
 use crate::check::{Rule, Violation};
 use crate::events::EventKind;

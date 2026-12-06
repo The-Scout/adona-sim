@@ -8,15 +8,45 @@ remote exists.
 ### The new core is not finished, and the viewer is not on it yet
 
 `crates/adona-sim` is being rebuilt from the ground up (see the README for
-what is done). It has an economy and a war in it, and nothing yet that
-decides anything for itself. Until the viewer is moved over, the viewer
-runs on `crates/adona-sim-legacy`.
+what is done). It has an economy and a war in it, and standing orders
+that keep both going unattended. Until the viewer is moved over, the
+viewer runs on `crates/adona-sim-legacy`.
 
-- Nothing in the new core decides what an actor wants yet. A steward
-  carries out standing instructions (sell what is bid for, keep supplies
-  on order, make to stock), but the instructions are fixed when they are
-  given: nobody builds new works, changes what is made, sets out to take
-  ground or answers an attack until faction decision-making lands.
+- Nothing in the new core decides what an actor wants. A steward carries
+  out standing instructions (sell what is bid for, keep supplies on
+  order, make to stock) and a marshal carries out standing orders (guard
+  what is held, send what can be spared), but both are fixed when they
+  are given: nobody builds new works, changes what is made, makes peace
+  or war, or gives a marshal different orders as a war goes well or
+  badly.
+- A marshal musters and marches one design. Mixed forces, and parties
+  with anything else in them, are left to commands.
+- A marshal sends whole parties. It never splits one, so a column that
+  has taken a place stays there whole however many it is, and it never
+  joins two into one.
+- A column decides once, when it arrives, whether to hold. It does not
+  break off a fight that turns against it, and a garrison does not
+  leave a place it can no longer hold.
+- A column that turns back goes to the place it set out from, even if
+  that place has been lost in the meantime, and then stands there
+  doing nothing. One whose crew goes home unpaid on the road stops
+  where it is for good.
+- A marshal does not keep its garrisons supplied. A column packs what
+  its orders say and after that eats what its owner has lying where it
+  stands. Where that is nothing it goes out of supply and holds no
+  ground, though it is still paid and still counted as that place's
+  guard. Somebody has to set up a round, or leave a steward buying
+  there.
+- A marshal packs a column's supplies from whatever its actor has
+  lying at the place, without leaving any for the guard that stays.
+- Two actors with the same orders and the same news make the same
+  move on the same day. Columns from different places are not timed to
+  arrive together, and nobody guesses what a third party is about to
+  do.
+- The odds a marshal reckons are strength times what can be taken, on
+  both sides, as last seen. It does not allow for the edge the
+  defender's own ground gives beyond what showed in that strength, for
+  harm already taken mending (it never does), or for reinforcements.
 - Stewards only sell to bids already standing and only bid with a share of
   the treasury, so prices are set by what buyers can afford and never by
   what a seller asks. That keeps money going round, and it means a seller
@@ -109,8 +139,8 @@ runs on `crates/adona-sim-legacy`.
   up. A round is a fixed timetable: it does not look for a better price
   elsewhere, pick its own stops, or add carts when one is not enough, and
   nobody sets one up unless a command or the scenario says so. In the
-  shipped scenario each quarry has a round to its league's seat; the
-  stone it brings piles up there, because nothing uses stone yet.
+  shipped scenario each quarry has a round to its league's seat, where
+  the armoury uses the stone it brings.
 - A buying duty with no ceiling bids whatever its share of the treasury
   comes to for each unit lacking, so a rich actor short of a little bids
   a fortune for it. Give such a duty a ceiling (`at_most`). Nothing works

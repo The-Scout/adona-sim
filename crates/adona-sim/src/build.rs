@@ -26,6 +26,7 @@ use crate::industry::Repeat;
 use crate::ledger::Money;
 use crate::limits::{Limits, Resource};
 use crate::market::{Placed, Terms};
+use crate::marshals::Orders;
 use crate::places::PlaceSpec;
 use crate::rounds::Stop;
 use crate::routes::RouteSpec;
@@ -243,6 +244,13 @@ impl WorldBuilder {
         duties: &[Duty],
     ) -> Result<StewardId, SimError> {
         self.world.instruct(actor, place, every, duties)
+    }
+
+    /// Starts the scenario with standing orders already left by an
+    /// actor for its forces. The first review comes one interval after
+    /// the start.
+    pub fn marshal(&mut self, actor: ActorId, every: Span, orders: Orders) -> Result<(), SimError> {
+        self.world.appoint(actor, every, orders)
     }
 
     /// Sets the rules the world as a whole runs by. Call it before

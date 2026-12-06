@@ -35,6 +35,7 @@ use crate::ids::*;
 use crate::layout::{LayoutSpec, Seat};
 use crate::ledger::{Money, Share};
 use crate::limits::Limits;
+use crate::marshals::{Orders, Strike};
 use crate::places::{PeopleSpec, PlaceSpec, Position, Taxes};
 use crate::rounds::{Load, Stop};
 use crate::routes::{Distance, RouteSpec};
@@ -278,6 +279,29 @@ pub struct ActorSheet {
     /// out, it knows only the places it controls or has a party at.
     #[serde(default)]
     pub charted: bool,
+    /// Standing orders for its forces from the start. See
+    /// [`crate::marshals`].
+    #[serde(default)]
+    pub marshal: Option<MarshalSheet>,
+}
+
+/// Standing orders an actor starts with for its forces.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MarshalSheet {
+    /// How long from one review to the next.
+    pub every: Span,
+    /// The key of the design it musters and marches.
+    pub design: String,
+    /// How many of them are to hold each place the actor controls.
+    #[serde(default)]
+    pub guard: u64,
+    /// The most of them it is to have under arms at once.
+    #[serde(default)]
+    pub most: Option<u64>,
+    /// Whether what is beyond the guard takes the field, and how.
+    #[serde(default)]
+    pub strike: Option<Strike>,
 }
 
 /// The people of a kind of site. Every site of the kind gets its own
@@ -1513,6 +1537,29 @@ impl<'a> Loader<'a> {
         Ok(())
     }
 
+    /// Leaves each actor that starts with standing orders for its forces
+    /// its marshal.
+    fn marshals(&mut self) -> Result<(), ScenarioError> {
+        let scenario = self.scenario;
+        for actor in &scenario.actors {
+            let Some(sheet) = &actor.marshal else {
+                continue;
+            };
+            let within = format!("the marshal of actor {:?}", actor.key);
+            let id = self.actor(&actor.key, &within)?;
+            let orders = Orders {
+                design: self.design(&sheet.design, &within)?,
+                guard: sheet.guard,
+                most: sheet.most,
+                strike: sheet.strike,
+            };
+            self.builder
+                .marshal(id, sheet.every, orders)
+                .within(&within)?;
+        }
+        Ok(())
+    }
+
     /// Leaves each actor's gathered duties with its steward at each
     /// place, once every site and everything standing at it exists.
     fn stewards(&mut self) -> Result<(), ScenarioError> {
@@ -1586,6 +1633,7 @@ impl Scenario {
         }
         loader.routes()?;
         loader.stewards()?;
+        loader.marshals()?;
         loader.charts()?;
         loader.builder.build().within("the finished world")
     }

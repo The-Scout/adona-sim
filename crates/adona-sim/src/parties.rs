@@ -353,9 +353,13 @@ impl World {
         self.emit(EventKind::PartyDisbanded { party, place });
         self.round_lost_its_party(party)?;
         self.lift_hold(party, place)?;
-        // Its owner may have had nobody else there.
+        // Its owner may have had nobody else there, and may have had
+        // it out on an errand.
         match gone {
-            Some(gone) => self.look_again(gone.owner, place),
+            Some(gone) => {
+                self.column_lost(gone.owner, party);
+                self.look_again(gone.owner, place)
+            }
             None => Ok(()),
         }
     }
@@ -602,8 +606,12 @@ impl World {
         match self.arrive(party, to)? {
             Some(step) => self.travel(party, step),
             // The journey is over. If the party is on a round, the round
-            // takes it from here.
-            None => self.round_arrived(party),
+            // takes it from here; if a marshal sent it to take this
+            // place, it sets about that.
+            None => {
+                self.round_arrived(party)?;
+                self.column_arrived(party)
+            }
         }
     }
 

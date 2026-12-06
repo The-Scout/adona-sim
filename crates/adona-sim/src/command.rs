@@ -23,6 +23,7 @@ use crate::industry::Repeat;
 use crate::ledger::Money;
 use crate::limits::Resource;
 use crate::market::{Closing, Placed, Terms, Ware};
+use crate::marshals::Orders;
 use crate::parties::Whereabouts;
 use crate::places::Taxes;
 use crate::rounds::Stop;
@@ -167,6 +168,10 @@ pub enum Action {
     /// Tell another actor what one knows of a place. They then know it
     /// as of the same moment, unless they know better already.
     Tell { to: ActorId, place: PlaceId },
+    /// Leave standing orders for one's forces with a marshal, replacing
+    /// any left before. The marshal looks things over every `every`.
+    /// `None` ends the orders; parties stay as they are.
+    Marshal { every: Span, orders: Option<Orders> },
 }
 
 impl Action {
@@ -207,7 +212,7 @@ impl Action {
             Action::Withdraw { .. } | Action::Sell { .. } => &[Resource::Things],
             // Room for the steward itself is seen to where it is known
             // whether there is one already.
-            Action::Instruct { .. } | Action::SetRound { .. } => &[],
+            Action::Instruct { .. } | Action::SetRound { .. } | Action::Marshal { .. } => &[],
             // A party that uses supplies books its supply day when it
             // gains its first member that does.
             Action::JoinParty { .. } => &[Resource::BookedWakes],
@@ -525,6 +530,13 @@ impl World {
             }
             Action::Tell { to, place } => {
                 self.tell(actor, *to, *place)?;
+                Receipt::Done
+            }
+            Action::Marshal { every, orders } => {
+                match orders {
+                    Some(orders) => self.appoint(actor, *every, *orders)?,
+                    None => self.stand_marshal_down(actor)?,
+                }
                 Receipt::Done
             }
         };

@@ -58,6 +58,12 @@
 //!   as it is while it controls it or has a party there, and as it was
 //!   when it last did. What it knows it can tell another. See
 //!   [`knowledge`].
+//! - **Forces can be left standing orders.** An actor can leave a marshal
+//!   to keep a guard on what it controls and to send what can be spared
+//!   against its enemies. Like a steward it can do only what the actor
+//!   could have ordered by hand, and it goes by what the actor knows,
+//!   which may be out of date: a column looks again when it arrives and
+//!   turns back from more than it was sent to beat. See [`marshals`].
 //! - **A game can play a battle itself.** A host can take a battle in
 //!   hand, fight it however it likes, and tell the world what harm was
 //!   done. The world holds that to what is really there and carries it
@@ -108,6 +114,7 @@ pub mod layout;
 pub mod ledger;
 pub mod limits;
 pub mod market;
+pub mod marshals;
 mod pairs;
 pub mod parties;
 pub mod places;

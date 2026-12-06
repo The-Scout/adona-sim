@@ -15,7 +15,8 @@
     { "key": "pulling", "name": "Pulling flax" },
     { "key": "baking", "name": "Baking" },
     { "key": "weaving", "name": "Weaving" },
-    { "key": "quarrying", "name": "Quarrying" }
+    { "key": "quarrying", "name": "Quarrying" },
+    { "key": "arming", "name": "Arming" }
   ],
   "commodities": [
     { "key": "wheat", "name": "Wheat", "unit": "kg", "unit_mass": 1000 },
@@ -41,6 +42,7 @@
     { "key": "flaxland", "name": "Flax fields", "mass": 1000000, "capacity": { "pulling": 1 } },
     { "key": "bakery", "name": "Bakery", "mass": 1000000, "capacity": { "baking": 1 } },
     { "key": "loom", "name": "Loom house", "mass": 1000000, "capacity": { "weaving": 1 } },
+    { "key": "armoury", "name": "Armoury", "mass": 1000000, "capacity": { "arming": 1 } },
     {
       "key": "quarry",
       "name": "Quarry face",
@@ -101,6 +103,16 @@
       "grade": { "Fixed": 1 },
       "takes": 86400,
       "workers": 80
+    },
+    {
+      "key": "arm",
+      "name": "Raise a watch company",
+      "method": "arming",
+      "inputs": [{ "from": "goods", "commodity": "stone.1", "quantity": 6000 }],
+      "outputs": [{ "as": "object", "design": "watch" }],
+      "grade": { "Fixed": 1 },
+      "takes": 1728000,
+      "workers": 30
     }
   ],
   "livings": [
@@ -118,9 +130,51 @@
     }
   ],
   "actors": [
-    { "key": "north", "name": "Northern League", "currency": "coin", "funds": 600000, "tags": ["league"], "charted": true },
-    { "key": "east", "name": "Eastern League", "currency": "coin", "funds": 600000, "tags": ["league"], "charted": true },
-    { "key": "west", "name": "Western League", "currency": "coin", "funds": 600000, "tags": ["league"], "charted": true }
+    {
+      "key": "north",
+      "name": "Northern League",
+      "currency": "coin",
+      "funds": 600000,
+      "tags": ["league"],
+      "charted": true,
+      "marshal": {
+        "every": 86400,
+        "design": "watch",
+        "guard": 1,
+        "most": 10,
+        "strike": { "odds": 150, "packs": 4 }
+      }
+    },
+    {
+      "key": "east",
+      "name": "Eastern League",
+      "currency": "coin",
+      "funds": 600000,
+      "tags": ["league"],
+      "charted": true,
+      "marshal": {
+        "every": 86400,
+        "design": "watch",
+        "guard": 1,
+        "most": 10,
+        "strike": { "odds": 150, "packs": 4 }
+      }
+    },
+    {
+      "key": "west",
+      "name": "Western League",
+      "currency": "coin",
+      "funds": 600000,
+      "tags": ["league"],
+      "charted": true,
+      "marshal": {
+        "every": 86400,
+        "design": "watch",
+        "guard": 1,
+        "most": 10,
+        "strike": { "odds": 150, "packs": 4 }
+      }
+    }
   ],
   "wars": [["north", "east", "west"]],
   "kinds": [
@@ -149,6 +203,7 @@
         { "key": "flax", "owner": "@controller", "design": "flaxland" },
         { "key": "bakery", "owner": "@bakers", "design": "bakery" },
         { "key": "loom", "owner": "@weavers", "design": "loom" },
+        { "key": "armoury", "owner": "@controller", "design": "armoury" },
         { "key": "watch", "owner": "@controller", "design": "watch" }
       ],
       "garrisons": [{ "members": ["watch"], "raised": "@here" }],
@@ -161,6 +216,7 @@
             { "duty": "sell", "commodity": "flax", "floor": 1 },
             { "duty": "make", "works": "fields", "recipe": "reap", "upto": 1500, "from": 600 },
             { "duty": "make", "works": "flax", "recipe": "pull", "upto": 200, "from": 80 },
+            { "duty": "make", "works": "armoury", "recipe": "arm", "upto": 1 },
             { "duty": "buy", "commodity": "bread", "upto": 14, "spends": 100, "at_most": 60 }
           ]
         },

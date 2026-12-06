@@ -42,6 +42,7 @@ use crate::knowledge::{Known, Presence};
 use crate::ledger::{Ledger, Money, Share};
 use crate::limits::{Limits, Resource};
 use crate::market::{Book, Order, Stand};
+use crate::marshals::Marshal;
 use crate::parties::Party;
 use crate::places::{People, Place, PlaceSpec};
 use crate::rounds::Round;
@@ -77,6 +78,8 @@ pub enum Wake {
     Supply(PartyId),
     /// The sides fighting over a place do each other a round's harm.
     Battle(PlaceId),
+    /// An actor's marshal looks over its forces.
+    Marshal(ActorId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -119,6 +122,9 @@ pub struct World {
     /// Which steward an actor has at each place. Derived from `stewards`.
     #[serde(with = "crate::pairs")]
     pub(crate) stewards_by: BTreeMap<(ActorId, PlaceId), StewardId>,
+    /// The standing orders each actor has left for its forces.
+    #[serde(default)]
+    pub(crate) marshals: BTreeMap<ActorId, Marshal>,
     pub(crate) rounds: BTreeMap<RoundId, Round>,
     /// Which round each party is on. Derived from `rounds`.
     pub(crate) rounds_by: BTreeMap<PartyId, RoundId>,
@@ -193,6 +199,7 @@ impl World {
             orders_by: BTreeMap::new(),
             stewards: BTreeMap::new(),
             stewards_by: BTreeMap::new(),
+            marshals: BTreeMap::new(),
             rounds: BTreeMap::new(),
             rounds_by: BTreeMap::new(),
             rules: Rules::default(),
@@ -397,6 +404,7 @@ impl World {
             Wake::Pay(party) => self.run_pay(party, key),
             Wake::Supply(party) => self.run_supply(party, key),
             Wake::Battle(place) => self.run_battle(place, key),
+            Wake::Marshal(actor) => self.run_marshal(actor, key),
         }
     }
 
@@ -808,6 +816,7 @@ impl World {
         self.find_supply_violations(&mut out, &mut waiting);
         self.find_battle_violations(&mut out, &mut waiting);
         self.find_knowledge_violations(&mut out);
+        self.find_marshal_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(

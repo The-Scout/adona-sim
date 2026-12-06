@@ -52,6 +52,8 @@ pub enum Resource {
     Orders,
     /// Sets of standing instructions left with stewards.
     Stewards,
+    /// Sets of standing orders left with marshals.
+    Marshals,
     /// Parties on a round of stops.
     Rounds,
     /// Hostilities: one actor's choice to be hostile to another.
@@ -88,6 +90,7 @@ impl Resource {
             Resource::Jobs => "jobs",
             Resource::Orders => "offers and bids",
             Resource::Stewards => "stewards",
+            Resource::Marshals => "marshals",
             Resource::Rounds => "rounds",
             Resource::Hostilities => "hostilities between actors",
             Resource::Sightings => "records of what actors know of places",
@@ -114,6 +117,7 @@ impl Resource {
             | Resource::Jobs
             | Resource::Orders
             | Resource::Stewards
+            | Resource::Marshals
             | Resource::Rounds
             | Resource::Hostilities
             | Resource::Sightings
@@ -164,6 +168,8 @@ pub struct Limits {
     pub orders: u64,
     /// Sets of standing instructions left with stewards.
     pub stewards: u64,
+    /// Sets of standing orders left with marshals.
+    pub marshals: u64,
     /// Parties on a round of stops.
     pub rounds: u64,
     /// Hostilities: one actor's choice to be hostile to another.
@@ -207,6 +213,9 @@ impl Default for Limits {
             orders: 400_000,
             // A steward is a short list of duties and one booked wake.
             stewards: 200_000,
+            // One for an actor at most, so this is as many as there
+            // may be actors.
+            marshals: 100_000,
             rounds: 100_000,
             // Two ids each. Enough for a few hundred actors all at war
             // with one another, both ways.
@@ -242,6 +251,7 @@ impl Limits {
             jobs: u64::MAX,
             orders: u64::MAX,
             stewards: u64::MAX,
+            marshals: u64::MAX,
             rounds: u64::MAX,
             hostilities: u64::MAX,
             sightings: u64::MAX,
@@ -267,6 +277,7 @@ impl Limits {
             Resource::Jobs => self.jobs,
             Resource::Orders => self.orders,
             Resource::Stewards => self.stewards,
+            Resource::Marshals => self.marshals,
             Resource::Rounds => self.rounds,
             Resource::Hostilities => self.hostilities,
             Resource::Sightings => self.sightings,
@@ -292,7 +303,7 @@ const GROWS_IN_PLAY: [Resource; 6] = [
 ];
 
 /// Every kind of record a world is made of.
-const RECORDS: [Resource; 14] = [
+const RECORDS: [Resource; 15] = [
     Resource::Definitions,
     Resource::Actors,
     Resource::Places,
@@ -303,6 +314,7 @@ const RECORDS: [Resource; 14] = [
     Resource::Jobs,
     Resource::Orders,
     Resource::Stewards,
+    Resource::Marshals,
     Resource::Rounds,
     Resource::Hostilities,
     Resource::Sightings,
@@ -340,6 +352,7 @@ impl World {
             Resource::Jobs => as_count(self.jobs.len()),
             Resource::Orders => as_count(self.orders.len()),
             Resource::Stewards => as_count(self.stewards.len()),
+            Resource::Marshals => as_count(self.marshals.len()),
             Resource::Rounds => as_count(self.rounds.len()),
             Resource::Hostilities => as_count(self.hostile.len()),
             Resource::Sightings => {

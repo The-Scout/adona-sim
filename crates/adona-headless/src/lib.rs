@@ -110,6 +110,10 @@ struct Tally {
     blocked: u64,
     /// Places that passed from one controller to another, or to a first.
     taken: u64,
+    /// Parties a marshal sent from one place to another.
+    columns: u64,
+    /// Fights that began over a place.
+    battles: u64,
     /// Crews that went home because their party's owner could not pay.
     unpaid: u64,
     /// Times a party found too little of what it uses on a supply day.
@@ -170,6 +174,8 @@ impl EventSink for Tally {
             EventKind::PartyArrived { .. } => self.arrivals = self.arrivals.saturating_add(1),
             EventKind::RoundBlocked { .. } => self.blocked = self.blocked.saturating_add(1),
             EventKind::PlaceTaken { .. } => self.taken = self.taken.saturating_add(1),
+            EventKind::ColumnSent { .. } => self.columns = self.columns.saturating_add(1),
+            EventKind::BattleBegun { .. } => self.battles = self.battles.saturating_add(1),
             EventKind::PartyOutOfSupply { .. } => {
                 self.unsupplied = self.unsupplied.saturating_add(1);
             }
@@ -297,6 +303,20 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             out,
             "  Rounds found no way to their next stop {} times.",
             grouped(i128::from(tally.blocked))
+        )?;
+    }
+    if tally.columns > 0 {
+        writeln!(
+            out,
+            "  Marshals sent {} parties to guard or to take a place.",
+            grouped(i128::from(tally.columns))
+        )?;
+    }
+    if tally.battles > 0 {
+        writeln!(
+            out,
+            "  {} battles began.",
+            grouped(i128::from(tally.battles))
         )?;
     }
     if tally.taken > 0 {
@@ -714,7 +734,7 @@ mod tests {
         // made after.
         let tight = THREE_LEAGUES.replacen(
             "\"currencies\"",
-            "\"limits\": { \"things\": 60 },\n  \"currencies\"",
+            "\"limits\": { \"things\": 75 },\n  \"currencies\"",
             1,
         );
         let mut printed: Vec<u8> = Vec::new();
