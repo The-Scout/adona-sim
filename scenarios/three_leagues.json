@@ -1,7 +1,7 @@
 {
   "seed": 2026,
   "calendar": { "seconds_per_day": 86400, "days_per_year": 360 },
-  "rules": { "claim_after": 432000 },
+  "rules": { "claim_after": 432000, "pay_every": 604800 },
   "currencies": ["coin"],
   "modes": [{ "key": "road", "name": "Road" }],
   "methods": [
@@ -43,7 +43,7 @@
       "capacity": { "quarrying": 1 }
     },
     { "key": "cart", "name": "Stone cart", "mass": 400000, "carries": 2000000, "speeds": { "road": 2000 } },
-    { "key": "watch", "name": "Watch company", "mass": 2000000, "speeds": { "road": 1500 } }
+    { "key": "watch", "name": "Watch company", "mass": 2000000, "speeds": { "road": 1500 }, "crew": 12 }
   ],
   "recipes": [
     {
@@ -132,7 +132,7 @@
         { "key": "loom", "owner": "@weavers", "design": "loom" },
         { "key": "watch", "owner": "@controller", "design": "watch" }
       ],
-      "garrisons": [{ "members": ["watch"] }],
+      "garrisons": [{ "members": ["watch"], "raised": "@here" }],
       "stewards": [
         {
           "actor": "@controller",
@@ -226,7 +226,7 @@
       "name": "Post",
       "tags": ["post"],
       "works": [{ "key": "watch", "owner": "@controller", "design": "watch" }],
-      "garrisons": [{ "members": ["watch"] }]
+      "garrisons": [{ "members": ["watch"], "raised": "@seat" }]
     },
     { "key": "crossroads", "name": "Crossroads", "tags": ["crossroads"] },
     {

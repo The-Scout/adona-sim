@@ -45,6 +45,9 @@ pub struct People {
     pub workers: u64,
     /// How many of the workers are at work right now.
     pub employed: u64,
+    /// How many of the workers are away serving in the crews of parties.
+    #[serde(default)]
+    pub serving: u64,
     pub wage: Money,
     pub living: Option<LivingId>,
     /// The wake booked for their next shopping day, when they have a way
@@ -66,9 +69,11 @@ pub struct Taxes {
 }
 
 impl People {
-    /// Workers not at work.
+    /// Workers neither at work nor serving in a crew.
     pub fn free(&self) -> u64 {
-        self.workers.saturating_sub(self.employed)
+        self.workers
+            .saturating_sub(self.employed)
+            .saturating_sub(self.serving)
     }
 }
 

@@ -166,6 +166,9 @@ pub struct DesignSheet {
     /// Lines by method.
     #[serde(default)]
     pub capacity: BTreeMap<String, u32>,
+    /// People it takes to work one as a member of a party.
+    #[serde(default)]
+    pub crew: u64,
     #[serde(default)]
     pub tags: BTreeSet<String>,
 }
@@ -407,6 +410,10 @@ pub struct RoundSheet {
     /// The keys of the kind's works that make up the party. They must
     /// have one owner and be able to move.
     pub carts: Vec<String>,
+    /// Where the party's crew is raised from, written like a stop's
+    /// place. Needed only if its members take people to work them.
+    #[serde(default)]
+    pub raised: Option<String>,
     pub stops: Vec<StopSheet>,
 }
 
@@ -418,6 +425,11 @@ pub struct GarrisonSheet {
     /// The keys of the kind's works that make up the party. They must
     /// have one owner and be able to move.
     pub members: Vec<String>,
+    /// Where the party's crew is raised from: `@here`, `@seat` or the
+    /// key of a place. Needed only if its members take people to work
+    /// them. See [`crate::crews`].
+    #[serde(default)]
+    pub raised: Option<String>,
 }
 
 /// A kind of site: everything that stands at a place of this kind when
@@ -839,6 +851,7 @@ impl<'a> Loader<'a> {
                 carries: design.carries,
                 speeds,
                 capacity,
+                crew: design.crew,
                 tags: design.tags.clone(),
             };
             self.builder.design(spec).within(&within)?;
@@ -950,12 +963,15 @@ impl<'a> Loader<'a> {
         Ok(())
     }
 
-    /// Forms a party at a site out of some of its kind's works.
+    /// Forms a party at a site out of some of its kind's works, and mans
+    /// it if the kind says where its crew is raised.
     fn band(
         &mut self,
         names: &[String],
+        raised: Option<&str>,
         works: &BTreeMap<&str, ThingId>,
         place: PlaceId,
+        home: Home,
         within: &str,
     ) -> Result<PartyId, ScenarioError> {
         let mut members = Vec::with_capacity(names.len());
@@ -973,7 +989,12 @@ impl<'a> Loader<'a> {
             .get(*first)
             .within(within)?
             .owner;
-        self.builder.party(owner, place, &members).within(within)
+        let party = self.builder.party(owner, place, &members).within(within)?;
+        if let Some(raised) = raised {
+            let from = self.spot(raised, place, home, within)?;
+            self.builder.muster(party, from).within(within)?;
+        }
+        Ok(party)
     }
 
     /// Who an owner's name inside a kind means at one site.
@@ -1168,7 +1189,8 @@ impl<'a> Loader<'a> {
             }
         }
         for round in &kind.rounds {
-            let party = self.band(&round.carts, &works, place, within)?;
+            let raised = round.raised.as_deref();
+            let party = self.band(&round.carts, raised, &works, place, home, within)?;
             let mut stops = Vec::with_capacity(round.stops.len());
             for stop in &round.stops {
                 let mut loads = Vec::with_capacity(stop.loads.len());
@@ -1188,7 +1210,8 @@ impl<'a> Loader<'a> {
             self.builder.round(party, &stops).within(within)?;
         }
         for garrison in &kind.garrisons {
-            let party = self.band(&garrison.members, &works, place, within)?;
+            let raised = garrison.raised.as_deref();
+            let party = self.band(&garrison.members, raised, &works, place, home, within)?;
             self.builder.hold(party).within(within)?;
         }
         for steward in &kind.stewards {

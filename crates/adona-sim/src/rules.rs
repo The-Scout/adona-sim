@@ -22,6 +22,10 @@ pub struct Rules {
     /// `None` means holding ground decides nothing and every place keeps
     /// whoever it began with. See [`crate::holding`].
     pub claim_after: Option<Span>,
+    /// How often the crews of parties are paid, in advance, at the wage
+    /// of the place they were raised from. `None` means crews serve
+    /// unpaid. See [`crate::crews`].
+    pub pay_every: Option<Span>,
 }
 
 impl crate::world::World {

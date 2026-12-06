@@ -258,6 +258,12 @@ impl WorldBuilder {
         self.world.set_stance(actor, toward, true)
     }
 
+    /// Starts the scenario with a party manned by people of `home`,
+    /// wherever the party itself stands.
+    pub fn muster(&mut self, party: PartyId, home: PlaceId) -> Result<(), SimError> {
+        self.world.muster(party, home)
+    }
+
     /// Starts the scenario with a party holding the place it stands at.
     pub fn hold(&mut self, party: PartyId) -> Result<(), SimError> {
         self.world.hold(party)

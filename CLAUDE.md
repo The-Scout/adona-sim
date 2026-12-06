@@ -37,7 +37,9 @@ could not), `rounds.rs` (a standing process that books a wake only while
 it has something to wait for, and is brought back by another process's
 event instead of polling), `holding.rs` (a rule kept true by looking
 again at just the places a change touches, with the checker proving from
-the state alone that no place was missed), `rules.rs` (a world-wide
+the state alone that no place was missed), `crews.rs` (a cost paid in
+real people and real money, with the consequence of not paying built in
+so that no cap needs writing), `rules.rs` (a world-wide
 setting that is off until the scenario sets it, so no number in the core
 belongs to any one setting), `layout.rs` (a generator that is a pure
 function of the dice and a spec, and returns a plan for the caller to

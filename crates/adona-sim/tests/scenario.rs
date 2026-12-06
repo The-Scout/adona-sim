@@ -115,8 +115,13 @@ fn a_scenario_builds_the_world_it_describes() {
         let households = world.actor(people.households).unwrap();
         assert_eq!(households.key, format!("{}.people", town.key));
         assert_eq!(households.name, format!("People of {}", town.name));
-        let savings = world.funds(people.households).unwrap().0;
-        assert!((25_000..=35_000).contains(&savings));
+        // What they began with, and the first week's pay of each watch
+        // raised here: twelve people at sixty coin a day, less the
+        // twentieth their league takes of wages.
+        let watch_pay = 12 * 60 * 7 * 19 / 20;
+        let paid = watch_pay * (people.serving / 12) as i64;
+        let savings = world.funds(people.households).unwrap().0 - paid;
+        assert!((25_000..=35_000).contains(&savings), "{savings}");
         let bakers = world.actor_by_key(&format!("{}.bakers", town.key)).unwrap();
         assert_eq!(
             world.actor(bakers).unwrap().name,
@@ -179,7 +184,24 @@ fn a_scenario_builds_the_world_it_describes() {
     for place in tagged(&world, "town").chain(tagged(&world, "post")) {
         let holders = world.holders_at(place.id);
         assert_eq!(holders.into_iter().next(), place.controller);
+        // Each watch is twelve people. A town's are its own; a post has
+        // nobody living at it, and its watch was raised at the seat.
+        let watch = world.party(watch_at(&world, place.id)).unwrap();
+        let crew = watch.crew.expect("the watch is manned");
+        assert_eq!(crew.count, 12);
+        let home = world.place(crew.home).unwrap();
+        assert_eq!(home.controller, place.controller);
+        if place.tags.contains("town") {
+            assert_eq!(crew.home, place.id);
+        } else {
+            assert!(home.tags.contains("town"));
+        }
     }
+    // Every seat counts its own watch and one for each post it mans.
+    let serving: u64 = towns.iter().map(|town| town.people.unwrap().serving).sum();
+    let watches = tagged(&world, "town").chain(tagged(&world, "post")).count();
+    assert_eq!(serving, 12 * watches as u64);
+    assert_eq!(world.rules().pay_every, Some(Span(7 * DAY)));
     for quarry in &quarries {
         assert!(world.holders_at(quarry.id).is_empty());
     }

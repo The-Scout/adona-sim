@@ -116,6 +116,7 @@ impl World {
         if self.holding.contains_key(&(place, party)) {
             return Err(SimError::NothingToDo);
         }
+        self.must_be_manned(party)?;
         self.holding.insert((place, party), owner);
         self.emit(EventKind::PartyHolding { party, place });
         self.reckon(place)

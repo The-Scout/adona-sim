@@ -129,11 +129,21 @@ shipped scenario a league that marches a watch onto an enemy's unguarded
 quarry has it five days later, and the quarry's old owner can no longer
 cut stone there.
 
+So is the first of what an army costs. A design can say how many people
+it takes to work it, and a party of such things goes nowhere and holds
+nothing until it is manned. The crew is raised from the workers of one
+place, who are then not there for the fields and workshops to hire, and is
+paid by the party's owner at that place's wage, to that place's
+households, where the pay is taxed and spent like any other. An owner that
+cannot meet a pay day loses the crew, and with it whatever ground the
+party was holding. Nothing caps the size of an army; what an actor earns
+and how many people it has do that.
+
 Still to move over from the legacy crate, roughly in this order: the rest
-of war (fighting, what a garrison costs, supply), what each actor knows,
-faction decision-making, and contracts. Until then nothing in the new core
-fights, and nothing decides for itself to march, to garrison or to set up
-a round: those happen by command or because the scenario starts that way.
+of war (fighting, supply), what each actor knows, faction decision-making,
+and contracts. Until then nothing in the new core fights, and nothing
+decides for itself to march, to garrison or to set up a round: those
+happen by command or because the scenario starts that way.
 
 ## Safety limits
 

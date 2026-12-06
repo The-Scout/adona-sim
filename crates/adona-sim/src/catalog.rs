@@ -239,6 +239,10 @@ pub struct DesignSpec {
     /// fitted to, which is how tooling works.
     #[serde(default)]
     pub capacity: BTreeMap<MethodId, u32>,
+    /// How many people it takes to work one of these as a member of a
+    /// party. Zero means it works itself. See [`crate::crews`].
+    #[serde(default)]
+    pub crew: u64,
     #[serde(default)]
     pub tags: BTreeSet<String>,
 }

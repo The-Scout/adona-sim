@@ -54,6 +54,19 @@ pub enum SimError {
     NothingToDo,
     /// The action is between two actors and was asked of one and itself.
     Oneself,
+    /// The party's members take people to work them and it has none.
+    Unmanned(PartyId),
+    /// The party has a crew, which must be sent home before its members
+    /// change.
+    Manned(PartyId),
+    /// A crew was to be raised from a place with no people.
+    NobodyLivesThere(PlaceId),
+    /// A crew was to be raised from a place with too few people free.
+    TooFewPeople {
+        place: PlaceId,
+        wanted: u64,
+        free: u64,
+    },
     /// A quantity was asked of something that is not a pile.
     NotBulk(ThingId),
     /// The operation needs an individual object, not a pile.
@@ -204,6 +217,14 @@ impl std::fmt::Display for SimError {
             NotTogether => write!(f, "the things involved are not in the same place"),
             NothingToDo => write!(f, "the request would change nothing"),
             Oneself => write!(f, "this takes two different actors"),
+            Unmanned(party) => write!(f, "{party} has no crew"),
+            Manned(party) => write!(f, "{party} has a crew, which must be sent home first"),
+            NobodyLivesThere(place) => write!(f, "nobody lives at {place}"),
+            TooFewPeople {
+                place,
+                wanted,
+                free,
+            } => write!(f, "{place} has {free} people free and {wanted} are wanted"),
             NotBulk(id) => write!(f, "{id} is not a pile"),
             NotSerial(id) => write!(f, "{id} is not an individual object"),
             InsufficientQuantity {

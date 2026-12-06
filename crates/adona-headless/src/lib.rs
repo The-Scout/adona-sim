@@ -20,6 +20,7 @@
 //!   else goes to whatever the caller gave it to print on.
 
 use adona_guard::{Burst, MachineLimits, MachineWatch};
+use adona_sim::crews::CrewEnd;
 use adona_sim::events::{Event, EventKind, EventSink, Reason};
 use adona_sim::ids::{ActorId, CommodityId};
 use adona_sim::limits::Resource;
@@ -109,6 +110,8 @@ struct Tally {
     blocked: u64,
     /// Places that passed from one controller to another, or to a first.
     taken: u64,
+    /// Crews that went home because their party's owner could not pay.
+    unpaid: u64,
 }
 
 impl EventSink for Tally {
@@ -119,7 +122,7 @@ impl EventSink for Tally {
                 let amount = i128::from(amount.0);
                 match reason {
                     Reason::Purchase { .. } => self.purchases += amount,
-                    Reason::Wages { .. } => self.wages += amount,
+                    Reason::Wages { .. } | Reason::CrewPay { .. } => self.wages += amount,
                     Reason::Tax { .. } => self.taxes += amount,
                     Reason::Payment | Reason::BidHeld { .. } | Reason::BidReleased { .. } => {}
                 }
@@ -154,6 +157,10 @@ impl EventSink for Tally {
             EventKind::PartyArrived { .. } => self.arrivals = self.arrivals.saturating_add(1),
             EventKind::RoundBlocked { .. } => self.blocked = self.blocked.saturating_add(1),
             EventKind::PlaceTaken { .. } => self.taken = self.taken.saturating_add(1),
+            EventKind::CrewReleased {
+                why: CrewEnd::Unpaid,
+                ..
+            } => self.unpaid = self.unpaid.saturating_add(1),
             _ => {}
         }
     }
@@ -269,6 +276,13 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             out,
             "  {} places changed hands.",
             grouped(i128::from(tally.taken))
+        )?;
+    }
+    if tally.unpaid > 0 {
+        writeln!(
+            out,
+            "  {} crews went home unpaid.",
+            grouped(i128::from(tally.unpaid))
         )?;
     }
     // Each war once, whichever side is hostile. Counted for the report

@@ -17,6 +17,7 @@
 use crate::agenda::WakeKey;
 use crate::catalog::Speed;
 use crate::check::{Rule, Violation};
+use crate::crews::Crew;
 use crate::events::EventKind;
 use crate::ids::*;
 use crate::limits::Resource;
@@ -59,6 +60,9 @@ pub struct Party {
     pub whereabouts: Whereabouts,
     /// The legs still to travel after the current one.
     pub plan: VecDeque<Step>,
+    /// The people serving with it, if it has been manned.
+    #[serde(default)]
+    pub crew: Option<Crew>,
 }
 
 /// Where a party on a route is right now.
@@ -257,6 +261,7 @@ impl World {
                 owner,
                 whereabouts,
                 plan: VecDeque::new(),
+                crew: None,
             },
         );
         self.index_party(id, whereabouts);
@@ -298,6 +303,11 @@ impl World {
             return Err(SimError::NotAtAPlace);
         };
         let owner = record.owner;
+        // A crew is as many people as the members took when it was
+        // raised, so the members stay as they are while it serves.
+        if record.crew.is_some() {
+            return Err(SimError::Manned(party));
+        }
         self.check_member(owner, place, thing)?;
         self.hand_over(thing, None, owner, Holder::Party(party))?;
         Ok(())
@@ -310,9 +320,13 @@ impl World {
         let Holder::Party(party) = record.holder else {
             return Err(SimError::NotInParty(thing));
         };
-        let Whereabouts::At(place) = self.party(party)?.whereabouts else {
+        let from = self.party(party)?;
+        let Whereabouts::At(place) = from.whereabouts else {
             return Err(SimError::NotAtAPlace);
         };
+        if from.crew.is_some() {
+            return Err(SimError::Manned(party));
+        }
         self.hand_over(thing, None, record.owner, Holder::Place(place))?;
         if self.things.at(Holder::Party(party)).next().is_none() {
             self.unindex_party(party, Whereabouts::At(place));
@@ -343,6 +357,7 @@ impl World {
                 limit,
             });
         }
+        self.must_be_manned(party)?;
         let speeds = self.party_speeds(party)?;
 
         // Check the whole journey before changing anything.

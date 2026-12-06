@@ -67,6 +67,8 @@ pub enum Wake {
     Round(RoundId),
     /// A place has been held unopposed for long enough to change hands.
     Claim(PlaceId),
+    /// A party's crew is due its pay.
+    Pay(PartyId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -363,6 +365,7 @@ impl World {
             Wake::Review(steward) => self.run_review(steward, key),
             Wake::Round(round) => self.run_round(round, key),
             Wake::Claim(place) => self.run_claim(place, key),
+            Wake::Pay(party) => self.run_pay(party, key),
         }
     }
 
@@ -499,6 +502,7 @@ impl World {
                     households: people.households,
                     workers: people.workers,
                     employed: 0,
+                    serving: 0,
                     wage: people.wage,
                     living: people.living,
                     shops: None,
@@ -761,6 +765,7 @@ impl World {
         self.find_round_violations(&mut out, &mut waiting);
         self.find_relation_violations(&mut out);
         self.find_holding_violations(&mut out, &mut waiting);
+        self.find_crew_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(

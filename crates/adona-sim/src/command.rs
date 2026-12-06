@@ -142,6 +142,12 @@ pub enum Action {
     Travel { party: PartyId, steps: Vec<Step> },
     /// Stop a moving party where it is and drop the rest of its journey.
     Halt { party: PartyId },
+    /// Man a party with people of the place it stands at: as many as its
+    /// members take. They are paid from then on, and are not there to be
+    /// hired until they are sent home.
+    Muster { party: PartyId },
+    /// Send a party's crew home. The party stops and holds nothing.
+    Discharge { party: PartyId },
     /// Have a party hold the place it stands at, until it is stood down
     /// or leaves. Holding is what takes ground and what keeps it.
     Hold { party: PartyId },
@@ -185,6 +191,8 @@ impl Action {
             // a claim running, and a claim books a wake.
             Action::Hold { .. }
             | Action::StandDown { .. }
+            | Action::Muster { .. }
+            | Action::Discharge { .. }
             | Action::LeaveParty { .. }
             | Action::SetStance { hostile: false, .. } => &[Resource::BookedWakes],
             Action::SetStance { hostile: true, .. } => {
@@ -456,6 +464,19 @@ impl World {
             Action::Halt { party } => {
                 self.own_party(actor, *party)?;
                 self.halt(*party)?;
+                Receipt::Done
+            }
+            Action::Muster { party } => {
+                self.own_party(actor, *party)?;
+                let Whereabouts::At(place) = self.party(*party)?.whereabouts else {
+                    return Err(SimError::NotAtAPlace);
+                };
+                self.muster(*party, place)?;
+                Receipt::Done
+            }
+            Action::Discharge { party } => {
+                self.own_party(actor, *party)?;
+                self.discharge(*party)?;
                 Receipt::Done
             }
             Action::Hold { party } => {

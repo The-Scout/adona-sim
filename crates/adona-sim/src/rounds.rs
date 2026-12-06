@@ -273,6 +273,7 @@ impl World {
                     SimError::CannotTravel { .. }
                     | SimError::NotConnected { .. }
                     | SimError::CannotMove(_)
+                    | SimError::Unmanned(_)
                     | SimError::LimitReached {
                         what: Resource::JourneySteps,
                         ..

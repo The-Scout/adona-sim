@@ -11,6 +11,7 @@
 //! thing itself is gone.
 
 use crate::catalog::{Grade, Speed};
+use crate::crews::CrewEnd;
 use crate::holding::ClaimEnd;
 use crate::ids::*;
 use crate::industry::{JobEnd, Shortage};
@@ -39,6 +40,8 @@ pub enum Reason {
     Payment,
     /// An operator paid the workers of one run of a job.
     Wages { job: JobId },
+    /// A party's owner paid its crew for the period ahead.
+    CrewPay { party: PartyId },
     /// A buyer paid a seller for goods that changed hands at this place.
     Purchase { place: PlaceId },
     /// A bidder's money was set aside against a bid left standing.
@@ -225,6 +228,20 @@ pub enum EventKind {
     PeaceMade {
         by: ActorId,
         with: ActorId,
+    },
+    /// A party was manned with people of `home`.
+    CrewMustered {
+        party: PartyId,
+        home: PlaceId,
+        count: u64,
+    },
+    /// A party's crew went home. The party stops where it is and holds
+    /// nothing.
+    CrewReleased {
+        party: PartyId,
+        home: PlaceId,
+        count: u64,
+        why: CrewEnd,
     },
     /// A party was told to hold the place it stands at.
     PartyHolding {

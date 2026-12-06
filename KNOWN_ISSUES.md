@@ -24,8 +24,15 @@ what is done). Until war lands there, the viewer and the demo run on
   being there and holding too, whatever the two parties are made of, and
   a single cart can hold a town against an army. Strength, engagements
   and losses are the next piece of war.
-- Holding costs nothing. A garrison draws no pay and uses no supplies, so
-  there is no reason yet not to garrison everything.
+- A crew costs its pay and the hands it takes from its home, and that is
+  all. It eats nothing in the field, so a garrison cannot be starved out,
+  and a thing that works itself costs nothing to keep. Supplies are next.
+- A crew that is sent home or goes unpaid is back among its home's
+  workers at once, however far away the party stands. People are counted
+  and not followed, so there is no walk home.
+- A crew is as many people as the party's members took when it was
+  raised. To change the members, send the crew home first. Nothing yet
+  raises a crew from more than one place, or moves a crew to a new home.
 - Taking a place changes who controls it and nothing else. The works
   there still belong to whoever owned them, and their owner's stewards
   and rounds carry on there as far as the rules let them (they can no

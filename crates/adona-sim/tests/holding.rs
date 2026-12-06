@@ -40,6 +40,7 @@ fn field_with(claim_after: Option<u64>, limits: Limits) -> (World, Field) {
     b.limits(limits);
     b.rules(Rules {
         claim_after: claim_after.map(Span),
+        ..Rules::default()
     });
     let coin = b.world().ledger().currency_by_key("coin").unwrap();
     let east = b

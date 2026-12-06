@@ -42,6 +42,10 @@
 //!   whoever controls it keeps a party holding it, unopposed, for a set
 //!   time; ground that is nobody's goes to the first to hold it. See
 //!   [`relations`] and [`holding`].
+//! - **An army is people.** A party whose members take people to work
+//!   them is manned from the workers of a place, who are then not there
+//!   to be hired, and are paid by its owner at their home's wage. An
+//!   owner that cannot pay loses them. See [`crews`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -73,6 +77,7 @@ pub mod catalog;
 pub mod chain;
 pub mod check;
 pub mod command;
+pub mod crews;
 pub mod deposits;
 pub mod dice;
 pub mod error;
