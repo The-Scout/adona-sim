@@ -189,6 +189,14 @@ pub enum EventKind {
         actor: ActorId,
         place: PlaceId,
     },
+    /// The standing instructions one actor left at a place became
+    /// another's, with the works they were about.
+    StewardHandedOver {
+        steward: StewardId,
+        place: PlaceId,
+        from: ActorId,
+        to: ActorId,
+    },
     /// A steward has nothing left to see to and is gone.
     StewardDismissed {
         steward: StewardId,

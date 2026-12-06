@@ -36,7 +36,10 @@ viewer runs on `crates/adona-sim-legacy`.
   stands. Where that is nothing it goes out of supply and holds no
   ground, though it is still paid and still counted as that place's
   guard. Somebody has to set up a round, or leave a steward buying
-  there.
+  there. In the shipped scenario this is where its wars stop: after
+  about half a year one league holds most of the map with a third of
+  its parties out of supply at what they took, and since they still
+  count against the most it may have under arms, it sends no more.
 - A marshal packs a column's supplies from whatever its actor has
   lying at the place, without leaving any for the guard that stays.
 - Two actors with the same orders and the same news make the same
@@ -120,10 +123,17 @@ viewer runs on `crates/adona-sim-legacy`.
   still seize, and what an enemy's party carries is out of reach however
   small the party. Bids the enemy has standing there, and the money set
   aside for them, are not touched.
-- Works that are seized stand idle until their new owner leaves
-  instructions. The old owner's steward there forgets them, but its
-  rounds still call, and what they unload is the old owner's until it
-  is seized in its turn.
+- Whoever seizes a place's works takes over the steward that ran them,
+  with its duties exactly as the loser left them, unless the taker had
+  a steward of its own there. Nothing looks those duties over. Until
+  the taker gives its own it buys, sells and makes what its enemy
+  chose, with its own money, and a duty to sell the stores that were
+  taken sells them. A loser's steward that stays (because the taker
+  had one) forgets the works it lost.
+- Nothing else goes with a place. The loser's rounds still call there,
+  and what they unload is the loser's until it is seized in its turn.
+  Nobody carts the taker's stores to it, so a taken quarry cuts stone
+  and pays its people, who then have money and no bread to buy.
 - Where taking a place does not take its spoils (the scenario's choice),
   the works there still belong to whoever owned them, and their owner's
   stewards carry on as far as the rules let them: they can no longer dig

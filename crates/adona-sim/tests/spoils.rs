@@ -7,9 +7,10 @@ use adona_sim::catalog::Grade;
 use adona_sim::events::{Event, EventKind};
 use adona_sim::ids::*;
 use adona_sim::industry::{JobEnd, Repeat};
-use adona_sim::ledger::Money;
+use adona_sim::ledger::{Money, Share};
 use adona_sim::market::Closing;
 use adona_sim::rules::Rules;
+use adona_sim::stewards::Duty;
 use adona_sim::things::Holder;
 use adona_sim::time::{SimTime, Span};
 use adona_sim::{Action, SimError, World};
@@ -369,4 +370,165 @@ fn only_an_unguarded_enemy_can_be_robbed() {
     assert_eq!(world.things().quantity(inside, north, r.toy.ore), 200);
     assert_eq!(owner(&world, r.toy.north_pit), south);
     assert_eq!(owner(&world, r.toy.north_gun), south);
+}
+
+/// What North tells a steward at the mine in the tests below: keep
+/// 3,000 kg of ore on hand by bidding up to 2 a kg with a tenth of the
+/// treasury, and keep the pit digging.
+fn mine_duties(r: &Raid) -> Vec<Duty> {
+    vec![
+        Duty::Buy {
+            commodity: r.toy.ore,
+            at_least: Grade(0),
+            upto: 3_000,
+            spends: Share(1_000),
+            at_most: Some(Money(2)),
+        },
+        Duty::Make {
+            facility: r.toy.north_pit,
+            recipe: r.toy.dig,
+            upto: 10_000,
+            from: 5_000,
+        },
+    ]
+}
+
+fn funds(world: &World, actor: ActorId) -> i64 {
+    world.funds(actor).unwrap().0
+}
+
+#[test]
+fn the_instructions_left_at_a_place_go_with_what_is_taken_there() {
+    let (mut world, r) = raid(true);
+    let money = total_money(&world);
+    let (north, south, mine) = (r.toy.north, r.toy.south, r.toy.mine);
+    let duties = mine_duties(&r);
+    let instruct = Action::Instruct {
+        place: mine,
+        every: Span(DAY),
+        duties: duties.clone(),
+    };
+    order(&mut world, north, instruct);
+    order(&mut world, south, Action::Hold { party: r.raiders });
+
+    // Two reviews pass while the claim runs. By the second North has
+    // 2,760 kg loose, lacks 240, and has a bid standing for them at 2 a
+    // kg, with the 480 it would cost set aside.
+    until(&mut world, CLAIM - 1);
+    let steward = world.steward_at(north, mine).expect("North has one").id;
+    assert_eq!(lying(&world, &r, north), 2_760);
+    assert_eq!(funds(&world, north), 10_000 - 480);
+    assert_eq!(funds(&world, south), 2_500);
+
+    let taken = until(&mut world, CLAIM);
+    let at = |wanted: &dyn Fn(&EventKind) -> bool| {
+        taken
+            .iter()
+            .position(wanted)
+            .expect("the taking did all it should")
+    };
+    let seized = at(&|event| matches!(event, EventKind::Seized { .. }));
+    let handed = at(&|event| {
+        *event
+            == EventKind::StewardHandedOver {
+                steward,
+                place: mine,
+                from: north,
+                to: south,
+            }
+    });
+    assert!(seized < handed);
+    // North's bid came down first, and its money is its own again.
+    let withdrawn = at(&|event| {
+        matches!(
+            event,
+            EventKind::OrderClosed {
+                why: Closing::Withdrawn,
+                ..
+            }
+        )
+    });
+    assert!(seized < withdrawn && withdrawn < handed);
+    assert_eq!(funds(&world, north), 10_000);
+    assert!(world.steward_at(north, mine).is_none());
+
+    // The steward is South's, with the duties North gave it, and its
+    // review that same morning was its first for South. South has the
+    // 2,860 kg it took and lacks 140. A tenth of its 2,500 is 250, which
+    // is 1 a kg for 140 and no more, so that is its bid.
+    let mine_steward = world.steward_at(south, mine).expect("South has it");
+    assert_eq!(mine_steward.id, steward);
+    let kept: Vec<Duty> = mine_steward.tasks.iter().map(|task| task.duty).collect();
+    assert_eq!(kept, duties);
+    assert!(mine_steward.tasks[0].bid.is_some());
+    assert_eq!(lying(&world, &r, south), 2_860);
+    assert_eq!(funds(&world, south), 2_500 - 140);
+    // The pit, which changed hands with a run under way and lost it, was
+    // set digging again for South.
+    assert!(taken.iter().any(|event| matches!(
+        event,
+        EventKind::JobStarted { facility, operator, .. }
+            if *facility == r.toy.north_pit && *operator == south
+    )));
+    assert_eq!(world.jobs_at(r.toy.north_pit).count(), 1);
+    until(&mut world, CLAIM + DAY);
+    assert_eq!(lying(&world, &r, south), 2_860 + 30);
+    // With 110 lacking, the same 250 comes to 2 a kg.
+    assert_eq!(funds(&world, south), 2_500 - 220);
+    assert_eq!(total_money(&world), money);
+}
+
+#[test]
+fn a_taker_with_instructions_of_its_own_keeps_them() {
+    let (mut world, r) = raid(true);
+    let (north, south, mine) = (r.toy.north, r.toy.south, r.toy.mine);
+    let instruct = Action::Instruct {
+        place: mine,
+        every: Span(DAY),
+        duties: mine_duties(&r),
+    };
+    order(&mut world, north, instruct);
+    // South has left word at the mine already: buy ore there, cheaply.
+    let own = vec![Duty::Buy {
+        commodity: r.toy.ore,
+        at_least: Grade(0),
+        upto: 5_000,
+        spends: Share(100),
+        at_most: Some(Money(1)),
+    }];
+    let instruct = Action::Instruct {
+        place: mine,
+        every: Span(DAY),
+        duties: own.clone(),
+    };
+    order(&mut world, south, instruct);
+    order(&mut world, south, Action::Hold { party: r.raiders });
+
+    let taken = until(&mut world, CLAIM);
+    assert!(taken
+        .iter()
+        .any(|event| matches!(event, EventKind::Seized { .. })));
+    assert!(!taken
+        .iter()
+        .any(|event| matches!(event, EventKind::StewardHandedOver { .. })));
+    let souths = world.steward_at(south, mine).expect("South has its own");
+    let kept: Vec<Duty> = souths.tasks.iter().map(|task| task.duty).collect();
+    assert_eq!(kept, own);
+    // Nobody is running the pit: South never said to.
+    assert_eq!(owner(&world, r.toy.north_pit), south);
+    assert_eq!(world.jobs_at(r.toy.north_pit).count(), 0);
+
+    // North's steward is still North's. It may go on buying ore here
+    // like anyone, but the pit is not North's to run any more, so that
+    // duty lapsed at its next review.
+    assert!(taken.iter().any(|event| matches!(
+        event,
+        EventKind::DutyLapsed {
+            duty: Duty::Make { .. },
+            ..
+        }
+    )));
+    let norths = world.steward_at(north, mine).expect("North still has one");
+    assert_eq!(norths.tasks.len(), 1);
+    assert!(matches!(norths.tasks[0].duty, Duty::Buy { .. }));
 }

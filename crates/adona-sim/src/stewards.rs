@@ -298,6 +298,56 @@ impl World {
         Ok(())
     }
 
+    /// Makes the standing instructions `from` left at a place `to`'s, if
+    /// `from` left any there and `to` has none of its own. The duties
+    /// are kept as they were given. Bids they left standing are
+    /// withdrawn, because they were made with the old actor's money, and
+    /// the next review bids afresh with the new one's. Duties about
+    /// works that did not change hands with them lapse at that review
+    /// like any others. Returns whether anything was handed over.
+    pub(crate) fn hand_steward_over(
+        &mut self,
+        place: PlaceId,
+        from: ActorId,
+        to: ActorId,
+    ) -> Result<bool, SimError> {
+        let Some(id) = self.stewards_by.get(&(from, place)).copied() else {
+            return Ok(false);
+        };
+        if self.stewards_by.contains_key(&(to, place)) {
+            return Ok(false);
+        }
+        // Collected first because withdrawing changes the orders.
+        let bids: Vec<OrderId> = self
+            .steward(id)?
+            .tasks
+            .iter()
+            .filter_map(|task| task.bid)
+            .filter(|bid| self.orders.contains_key(bid))
+            .collect();
+        for bid in bids {
+            self.close_order(bid, Closing::Withdrawn)?;
+        }
+        let steward = self
+            .stewards
+            .get_mut(&id)
+            .ok_or(SimError::UnknownSteward(id))?;
+        steward.actor = to;
+        for task in &mut steward.tasks {
+            task.bid = None;
+            task.idle = None;
+        }
+        self.stewards_by.remove(&(from, place));
+        self.stewards_by.insert((to, place), id);
+        self.emit(EventKind::StewardHandedOver {
+            steward: id,
+            place,
+            from,
+            to,
+        });
+        Ok(true)
+    }
+
     /// How much an actor has loose at a place of something that would do
     /// for a buying duty.
     fn on_hand(

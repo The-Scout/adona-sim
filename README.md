@@ -177,14 +177,16 @@ five days and the garrison is left badly mauled.
 
 Last, the spoils. Whoever controls a place can take, by command,
 everything an enemy has lying loose or set out for sale there: works,
-stores, and what a fallen party left behind. Works change hands idle, and
-nothing can be taken from an enemy who still has a party holding the
+stores, and what a fallen party left behind. A run under way is lost,
+and nothing can be taken from an enemy who still has a party holding the
 place. Only enemies can be robbed; what belongs to anyone else there,
-the people of the place included, stays theirs. A scenario can say that
-taking a place takes all of this at once. In the shipped scenario the
-league that takes the quarry gets the quarry face, the stone already cut
-and the stores, and once it leaves a steward instructions the quarry cuts
-stone for its new owner with the same people.
+the people of the place included, stays theirs. The steward the enemy
+left there goes with what it ran: it is the taker's from then on, with
+the same duties, unless the taker had one there already. A scenario can
+say that taking a place takes all of this at once. In the shipped
+scenario the league that takes the quarry gets the quarry face, the
+stone already cut, the stores and the steward, and the quarry goes on
+cutting stone for its new owner with the same people.
 
 A game built on this can play a battle itself. The world works every
 battle out in outline; a host that wants one fought in detail, with a

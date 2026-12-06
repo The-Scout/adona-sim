@@ -662,23 +662,64 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
     assert!(!stale.forces.contains_key(&north));
 
     // The quarry fell with everything East had standing there: the face
-    // with its saw, the stone already cut and the stores. The face
-    // changed hands idle, and the stone reaching Eastmere stops: a load
-    // already on the road, and no more.
+    // with its saw, the stone already cut and the stores. What East's
+    // steward there had been told to do went with them, so the steward
+    // is North's now, with the same duties.
     assert!(after.iter().any(|event| matches!(
         event.kind,
         EventKind::Seized { place, from, by, .. }
             if place == quarry && from == east && by == north
     )));
+    assert!(after.iter().any(|event| matches!(
+        event.kind,
+        EventKind::StewardHandedOver { place, from, to, .. }
+            if place == quarry && from == east && to == north
+    )));
+    assert!(world.steward_at(east, quarry).is_none());
+    let steward = world.steward_at(north, quarry).expect("North has it");
+    assert_eq!(steward.every, every);
+    let kept: Vec<Duty> = steward.tasks.iter().map(|task| task.duty).collect();
+    assert_eq!(kept, duties);
     assert_eq!(world.things().get(face).unwrap().owner, north);
-    assert_eq!(world.jobs_at(face).count(), 0);
+    // The stone reaching Eastmere stops: a load already on the road, and
+    // no more.
     let stopped = carted(&world);
     assert!(stopped - before <= 2_000, "{}", stopped - before);
-    world.advance_to(SimTime(taken + 40 * DAY)).unwrap();
-    assert_eq!(carted(&world), stopped);
 
-    // With no work there are no wages, and the quarry's people can no
-    // longer pay for the bread East still carts out to them.
+    // The face went on cutting for North, on North's ground, with the
+    // same people, and North paid them for it.
+    assert!(after.iter().any(|event| matches!(
+        event.kind,
+        EventKind::JobStarted { facility, operator, .. }
+            if facility == face && operator == north
+    )));
+    let folk = world.place(quarry).unwrap().people.unwrap().households;
+    let folk = world.actor(folk).unwrap().treasury;
+    let from = world.actor(north).unwrap().treasury;
+    assert!(after.iter().any(|event| matches!(
+        event.kind,
+        EventKind::MoneyMoved { from: payer, to, reason: Reason::Wages { .. }, .. }
+            if payer == from && to == folk
+    )));
+    // It cut until North had the 2,000 kg of dressed stone the steward
+    // is to keep in stock, and there it stopped: North has no cart to
+    // take any away.
+    let mine = |world: &World| {
+        world
+            .things()
+            .quantity(Holder::Place(quarry), north, dressed)
+    };
+    let full = mine(&world);
+    assert!(full >= 2_000, "{full}");
+    assert_eq!(world.jobs_at(face).count(), 0);
+
+    // Wages are not bread. The steward sold the quarry's people what
+    // bread fell with the quarry, and nothing decides for North that a
+    // cart should bring more, so they have money and nothing to buy.
+    assert_eq!(
+        world.things().quantity(Holder::Place(quarry), north, bread),
+        0
+    );
     let short = after
         .iter()
         .filter(|event| matches!(event.kind, EventKind::WentShort { place, .. } if place == quarry))
@@ -692,44 +733,12 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
         .id;
     assert_eq!(world.jobs_at(face_at(&world, theirs)).count(), 2);
 
-    // Nothing decides for North what to do with a quarry, so it stands
-    // idle until North says. Told what East's steward was told, it cuts
-    // stone for North, on North's ground, with the same people, until
-    // North has the 2,000 kg of dressed stone the steward is to keep in
-    // stock. There it stops: North has no cart to take any away.
-    let mine = |world: &World| {
-        world
-            .things()
-            .quantity(Holder::Place(quarry), north, dressed)
-    };
-    let idle = mine(&world);
-    assert!(idle < 2_000, "{idle}");
-    let instruct = Command {
-        actor: north,
-        action: Action::Instruct {
-            place: quarry,
-            every,
-            duties,
-        },
-    };
-    world.apply(&instruct).unwrap();
-    let mut worked: Vec<Event> = Vec::new();
-    world
-        .advance(SimTime(taken + 60 * DAY), &mut worked)
-        .unwrap();
+    // Nothing changes after that: no more stone for East, and none cut
+    // for North while its stock stands full.
+    world.advance_to(SimTime(taken + 60 * DAY)).unwrap();
     world.check().unwrap();
-    let cut = mine(&world) - idle;
-    assert!(cut > 0 && cut % 400 == 0, "{cut}");
-    assert!(mine(&world) >= 2_000, "{}", mine(&world));
-    // The quarry's people were paid for it by North.
-    let folk = world.place(quarry).unwrap().people.unwrap().households;
-    let folk = world.actor(folk).unwrap().treasury;
-    let from = world.actor(north).unwrap().treasury;
-    assert!(worked.iter().any(|event| matches!(
-        event.kind,
-        EventKind::MoneyMoved { from: payer, to, reason: Reason::Wages { .. }, .. }
-            if payer == from && to == folk
-    )));
+    assert_eq!(carted(&world), stopped);
+    assert_eq!(mine(&world), full);
     assert_eq!(total_money(&world), supply);
 }
 

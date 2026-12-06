@@ -8,6 +8,14 @@
 //! and nothing can be taken from an enemy who has a party holding the
 //! place: that has to be settled first, by a battle.
 //!
+//! The standing instructions the enemy left at the place go with what
+//! they were about. Whoever takes the works takes over the steward that
+//! ran them, with its duties as they stood, unless the taker has left
+//! instructions of its own there already. So a mill that changes hands
+//! is grinding for its new owner by the steward's next review, bought
+//! for and sold from with the new owner's money and goods, and a taker
+//! who wants it run differently says so. See [`crate::stewards`].
+//!
 //! Only enemies can be robbed. What belongs to anyone else there, the
 //! people of the place included, stays theirs whoever comes to control
 //! it.
@@ -112,6 +120,7 @@ impl World {
             by,
             things: taken,
         });
+        self.hand_steward_over(place, from, by)?;
         Ok(taken)
     }
 
