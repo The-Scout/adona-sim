@@ -147,6 +147,8 @@ fn realm() -> (World, Realm) {
             ],
             every: Span(DAY),
             spends: Share(5_000),
+            grows: 0,
+            shrinks: 0,
         })
         .unwrap();
 

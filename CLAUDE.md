@@ -33,7 +33,9 @@ changes the world, with one wake booked and no polling), `market.rs`
 (whatever backs a promise is set aside when the promise is made, so
 keeping it later cannot fail), `stewards.rs` (automation that acts only
 through the mechanics a command would use, so it can do nothing its actor
-could not), `rounds.rs` (a standing process that books a wake only while
+could not), `households.rs` (a change too small to be a whole anything is
+kept as a tally in exact parts until it is, so nothing is lost to rounding
+and no fractions are stored), `rounds.rs` (a standing process that books a wake only while
 it has something to wait for, and is brought back by another process's
 event instead of polling), `holding.rs` (a rule kept true by looking
 again at just the places a change touches, with the checker proving from

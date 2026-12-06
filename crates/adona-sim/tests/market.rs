@@ -83,6 +83,10 @@ struct Folk {
     grain: u64,
     /// Metres of cloth a thousand people wear out in a day.
     cloth: u64,
+    /// Parts in a million their number grows by on a day of plenty.
+    grows: u32,
+    /// Parts in a million it shrinks by on a day with none of something.
+    shrinks: u32,
 }
 
 /// A thousand people who eat 300 kg of grain a day and wear out 20 m of
@@ -93,6 +97,17 @@ const THOUSAND: Folk = Folk {
     savings: 8_000,
     grain: 300,
     cloth: 20,
+    grows: 0,
+    shrinks: 0,
+};
+
+/// The same thousand, whose number follows how they live: up a fifth of
+/// one per cent on a day of plenty, down a tenth on a day with none at
+/// all of something they need.
+const MORTAL: Folk = Folk {
+    grows: 2_000,
+    shrinks: 100_000,
+    ..THOUSAND
 };
 
 fn fair_builder(taxes: Taxes, folk: Option<Folk>) -> (WorldBuilder, Fair) {
@@ -153,6 +168,8 @@ fn fair_builder(taxes: Taxes, folk: Option<Folk>) -> (WorldBuilder, Fair) {
             ],
             every: Span(DAY),
             spends: Share(5_000),
+            grows: folk.grows,
+            shrinks: folk.shrinks,
         })
         .unwrap()
     });
@@ -1289,6 +1306,174 @@ fn people_with_no_money_bid_nothing_and_people_with_no_needs_cost_nothing() {
 
 /// A fair with everything going at once: taxes, people shopping every
 /// morning, grain standing on offer, and the mill at work.
+/// A fair whose people start the first day with this much in the house.
+fn stocked_fair(folk: Folk, grain: u64, cloth: u64) -> (World, Fair) {
+    let (mut b, fair) = fair_builder(Taxes::default(), Some(folk));
+    let at_home = Holder::Place(fair.town);
+    if grain > 0 {
+        b.bulk(fair.townsfolk, at_home, fair.grain, Grade(1), grain)
+            .unwrap();
+    }
+    if cloth > 0 {
+        b.bulk(fair.townsfolk, at_home, fair.cloth, Grade(1), cloth)
+            .unwrap();
+    }
+    let mut world = b.build().unwrap();
+    world.take_events();
+    (world, fair)
+}
+
+fn people_of(world: &World, fair: &Fair) -> adona_sim::places::People {
+    world.place(fair.town).unwrap().people.unwrap()
+}
+
+/// How many people the town had after each change in the events.
+fn headcounts(events: &[Event]) -> Vec<(u64, u64)> {
+    events
+        .iter()
+        .filter_map(|event| match event.kind {
+            EventKind::PeopleChanged { was, now, .. } => Some((was, now)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_people_in_want_dwindle_by_as_much_as_they_went_short() {
+    // With nothing in the house and nobody selling, a tenth go each day:
+    // of 1,000, then of 900, then of 810.
+    let (mut world, fair) = stocked_fair(MORTAL, 0, 0);
+    let mut events: Vec<Event> = Vec::new();
+    world.advance(SimTime(3 * DAY), &mut events).unwrap();
+    world.check().unwrap();
+    assert_eq!(
+        headcounts(&events),
+        vec![(1_000, 900), (900, 810), (810, 729)]
+    );
+    assert_eq!(people_of(&world, &fair).workers, 729);
+    // Fewer people need less: the third day's grain was for 810.
+    assert_eq!(shortages(&events)[4], (fair.grain, 243, 0));
+
+    // Half the grain they need and all the cloth: half as many go.
+    let (mut world, fair) = stocked_fair(MORTAL, 150, 20);
+    world.advance_to(SimTime(DAY)).unwrap();
+    assert_eq!(people_of(&world, &fair).workers, 950);
+
+    // Half the grain and a quarter of the cloth: it is the need they
+    // were shortest of that counts, so three quarters of a tenth go.
+    let (mut world, fair) = stocked_fair(MORTAL, 150, 5);
+    world.advance_to(SimTime(DAY)).unwrap();
+    assert_eq!(people_of(&world, &fair).workers, 925);
+    world.check().unwrap();
+
+    // People whose way of living says nothing about their number stay
+    // as many as they were, however they fare.
+    let (mut world, fair) = stocked_fair(THOUSAND, 0, 0);
+    let mut events: Vec<Event> = Vec::new();
+    world.advance(SimTime(30 * DAY), &mut events).unwrap();
+    assert_eq!(headcounts(&events), vec![]);
+    assert_eq!(people_of(&world, &fair).workers, 1_000);
+}
+
+#[test]
+fn a_people_who_want_for_nothing_grow_and_fractions_are_not_lost() {
+    // Ten days' grain and cloth in the house. A fifth of one per cent of
+    // 1,000 is two people a day; of 1,002 it is two and four thousandths,
+    // and the thousandths are kept until they come to somebody.
+    let (mut world, fair) = stocked_fair(MORTAL, 3_000, 200);
+    let mut events: Vec<Event> = Vec::new();
+    world.advance(SimTime(3 * DAY), &mut events).unwrap();
+    world.check().unwrap();
+    assert_eq!(shortages(&events), vec![]);
+    assert_eq!(
+        headcounts(&events),
+        vec![(1_000, 1_002), (1_002, 1_004), (1_004, 1_006)]
+    );
+    let people = people_of(&world, &fair);
+    assert_eq!((people.workers, people.tally), (1_006, 12_000));
+
+    // A people too few for a day's growth to come to anyone still grow:
+    // ten people gain a fiftieth of a person a day, and the fiftieth
+    // person arrives on the fiftieth day.
+    let ten = Folk {
+        workers: 10,
+        // Enough per head that ten of them still use a whole unit.
+        grain: 1_000,
+        cloth: 1_000,
+        ..MORTAL
+    };
+    let (mut world, fair) = stocked_fair(ten, 2_000, 2_000);
+    world.advance_to(SimTime(49 * DAY)).unwrap();
+    let people = people_of(&world, &fair);
+    assert_eq!((people.workers, people.tally), (10, 980_000));
+    world.advance_to(SimTime(50 * DAY)).unwrap();
+    let people = people_of(&world, &fair);
+    assert_eq!((people.workers, people.tally), (11, 0));
+    world.check().unwrap();
+}
+
+#[test]
+fn those_at_work_are_not_the_ones_lost() {
+    // Five people, all of whom die on a day with no grain, and all five
+    // at work in the mill when that day comes.
+    let doomed = Folk {
+        workers: 5,
+        savings: 0,
+        grain: 1_000,
+        cloth: 1_000,
+        grows: 0,
+        shrinks: 1_000_000,
+    };
+    let (mut world, fair) = stocked_fair(doomed, 0, 0);
+    let grind = Action::StartJob {
+        facility: fair.mill,
+        recipe: fair.grind,
+        repeat: Repeat::Times(1),
+    };
+    world.apply(&by(fair.miller, grind)).unwrap();
+    assert_eq!(people_of(&world, &fair).free(), 0);
+
+    // The shopping day comes while the run is still going. Nobody is
+    // free to be lost, so the loss is owed.
+    let mut events: Vec<Event> = Vec::new();
+    world.advance(SimTime(DAY), &mut events).unwrap();
+    world.check().unwrap();
+    assert_eq!(headcounts(&events), vec![]);
+    let people = people_of(&world, &fair);
+    assert_eq!((people.workers, people.tally), (5, -5_000_000));
+    // The run is over by the next one, and it is collected.
+    events.clear();
+    world.advance(SimTime(2 * DAY), &mut events).unwrap();
+    world.check().unwrap();
+    assert_eq!(headcounts(&events), vec![(5, 0)]);
+    assert_eq!(people_of(&world, &fair).employed, 0);
+}
+
+#[test]
+fn a_people_cannot_more_than_double_or_lose_more_than_all_in_a_day() {
+    let (mut b, fair) = fair_builder(Taxes::default(), None);
+    let living = |grows: u32, shrinks: u32| LivingSpec {
+        key: "odd".into(),
+        name: "Odd living".into(),
+        needs: vec![Need {
+            commodity: fair.grain,
+            at_least: Grade(0),
+            per_thousand: 1,
+            weight: 1,
+        }],
+        every: Span(DAY),
+        spends: Share(5_000),
+        grows,
+        shrinks,
+    };
+    let too_fast = SimError::InvalidDefinition(
+        "a people cannot more than double, or lose more than all, in a day",
+    );
+    assert_eq!(b.living(living(1_000_001, 0)).unwrap_err(), too_fast);
+    assert_eq!(b.living(living(0, 1_000_001)).unwrap_err(), too_fast);
+    assert!(b.living(living(1_000_000, 1_000_000)).is_ok());
+}
+
 fn lively_fair() -> (World, Fair) {
     let taxes = Taxes {
         on_sales: Share(1_000),

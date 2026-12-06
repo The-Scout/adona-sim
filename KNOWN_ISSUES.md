@@ -36,7 +36,8 @@ runs on `crates/adona-sim-legacy`.
   however big or small each is.
 - People who die with their thing are gone from their home's workers
   and that is all. Nothing mourns, flees or thinks worse of whoever
-  sent them.
+  sent them, and their home makes the loss good only as fast as any
+  people grows.
 - Being out of supply costs a party its hold on ground and nothing else.
   Its crew does not go home, it moves as fast as ever, and nothing wears
   out. Since holding is fighting, a party that runs out in a battle
@@ -101,9 +102,14 @@ runs on `crates/adona-sim-legacy`.
   nothing yet stops an actor dealing at a place it has no way to reach or
   no right to trade in; that waits on what actors know and how they stand
   with each other.
-- The people of a place go short when what they need is not there, and
-  say so, but nothing follows from it yet: they do not grow, shrink, move
-  or lose patience. A facility costs nothing to keep standing.
+- A people's number follows how they eat and nothing else. They do not
+  move to where life is better, lose patience, or have any age or trade:
+  a place grows or shrinks where it stands, and one that falls to
+  nobody stays empty. Those away serving in a crew are neither lost to
+  want at home nor fed in the field beyond what their thing's upkeep
+  lists. What a dwindling people had saved stays with those who are
+  left.
+- A facility costs nothing to keep standing.
 - What is in the ground never grows back, so anything that should renew
   itself (a harvest, a forest) has to be given as a very large deposit for
   now.

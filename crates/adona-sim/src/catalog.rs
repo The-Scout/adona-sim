@@ -186,7 +186,24 @@ pub struct LivingSpec {
     /// shopping day. Less than all of it means they keep something back
     /// for a dearer day.
     pub spends: Share,
+    /// By how much their number grows on a shopping day that leaves them
+    /// short of nothing, in parts in a million of the people there are.
+    /// Zero means they never grow in number.
+    #[serde(default)]
+    pub grows: u32,
+    /// By how much their number shrinks on a shopping day that finds
+    /// them with none at all of something they need, in parts in a
+    /// million. Going partly short costs that part of it, reckoned by
+    /// the need they were shortest of. Zero means want never kills.
+    #[serde(default)]
+    pub shrinks: u32,
 }
+
+/// The unit [`LivingSpec::grows`] and [`LivingSpec::shrinks`] count in.
+/// A shopping day's change is a small part of a people, far smaller than
+/// a [`Share`] can say, and it is kept as a tally of millionths of a
+/// person until it comes to somebody.
+pub const MILLION: u32 = 1_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Living {
@@ -391,6 +408,9 @@ impl Catalog {
             return Some(
                 "households must be prepared to spend some of their savings, and no more than all",
             );
+        }
+        if spec.grows > MILLION || spec.shrinks > MILLION {
+            return Some("a people cannot more than double, or lose more than all, in a day");
         }
         let mut seen = BTreeSet::new();
         for need in &spec.needs {

@@ -17,14 +17,22 @@
 //! is paid what the bid offers. So what a people will pay follows what
 //! they earn and how scarce things are, with no price written anywhere.
 //!
-//! What a people need, how often they shop and how much of their savings
-//! they will part with is a definition in the catalog, shared by every
-//! place that lives that way. A place with nobody living in it, or whose
+//! How a people live decides how many of them there are. A shopping day
+//! that leaves them short of nothing adds to their number; one that finds
+//! them short takes from it, by as much as they were short of whatever
+//! they lacked most. A day's change is a small part of a people, so it is
+//! kept as a tally of millionths of a person and their number moves when
+//! the tally comes to somebody. Those at work or serving in a crew are
+//! not the ones lost: a loss waits for someone to be free.
+//!
+//! What a people need, how often they shop, how much of their savings
+//! they will part with and how fast their number changes is a definition
+//! in the catalog, shared by every place that lives that way. A place with nobody living in it, or whose
 //! people need nothing, costs nothing: only places with something to shop
 //! for have a wake booked.
 
 use crate::agenda::WakeKey;
-use crate::catalog::Grade;
+use crate::catalog::{Grade, LivingSpec, MILLION};
 use crate::check::{Rule, Violation};
 use crate::events::{Ending, EventKind};
 use crate::ids::*;
@@ -139,6 +147,9 @@ impl World {
         // Use up what the day takes, and see what the next one lacks.
         let mut lacking: Vec<(CommodityId, Grade, u64, u32)> = Vec::new();
         let mut weights: u64 = 0;
+        // The need they went shortest of today, as how much was missing
+        // out of how much was wanted.
+        let mut worst: Option<(u64, u64)> = None;
         for need in &spec.needs {
             // Two u64 values multiplied always fit in a u128, and a
             // thousandth of the product of a u64 and anything a need may
@@ -156,6 +167,15 @@ impl World {
                     wanted,
                     got,
                 });
+                // `got` is less than `wanted`. Two fractions are compared
+                // by cross-multiplying, which fits in a u128.
+                let missing = wanted - got;
+                let shorter = worst.is_none_or(|(most, of)| {
+                    u128::from(missing) * u128::from(of) > u128::from(most) * u128::from(wanted)
+                });
+                if shorter {
+                    worst = Some((missing, wanted));
+                }
             }
             let left = self.larder(place, households, need.commodity, need.at_least);
             let lack = wanted.saturating_sub(left);
@@ -164,6 +184,8 @@ impl World {
                 weights = weights.saturating_add(u64::from(need.weight));
             }
         }
+
+        self.count_people(place, &spec, worst)?;
 
         // What they are prepared to spend: a share of everything they
         // have, counting what is still set aside behind the old bids.
@@ -228,6 +250,67 @@ impl World {
         self.book_shopping(place, spec.every)
     }
 
+    /// What a shopping day does to how many people there are. `worst` is
+    /// the need they went shortest of, as how much was missing out of
+    /// how much was wanted, or `None` if they went short of nothing.
+    fn count_people(
+        &mut self,
+        place: PlaceId,
+        living: &LivingSpec,
+        worst: Option<(u64, u64)>,
+    ) -> Result<(), SimError> {
+        let Some(people) = self.place(place)?.people else {
+            return Ok(());
+        };
+        // In millionths of a person. A u64 times a u32 times a u64, the
+        // last divided straight out again by something no smaller, stays
+        // well inside an i128.
+        let change: i128 = match worst {
+            None => i128::from(people.workers) * i128::from(living.grows),
+            Some((missing, wanted)) => {
+                let all = i128::from(people.workers) * i128::from(living.shrinks);
+                -(all * i128::from(missing) / i128::from(wanted.max(1)))
+            }
+        };
+        if change == 0 {
+            return Ok(());
+        }
+        let million = i128::from(MILLION);
+        let tally = i128::from(people.tally)
+            .checked_add(change)
+            .ok_or(SimError::Overflow)?;
+        let whole = tally / million;
+        let (now, tally) = if whole >= 0 {
+            let more = u64::try_from(whole).map_err(|_| SimError::Overflow)?;
+            let now = people.workers.checked_add(more).ok_or(SimError::Overflow)?;
+            (now, tally - whole * million)
+        } else {
+            // Only those neither at work nor serving are there to be
+            // lost. What cannot be taken today stays owed.
+            let due = u64::try_from(-whole).unwrap_or(u64::MAX);
+            let lost = due.min(people.free());
+            // `lost` is at most `free`, which is at most `workers`.
+            (people.workers - lost, tally + i128::from(lost) * million)
+        };
+        let tally = i64::try_from(tally).map_err(|_| SimError::Overflow)?;
+        if let Some(record) = self
+            .places
+            .get_mut(&place)
+            .and_then(|record| record.people.as_mut())
+        {
+            record.workers = now;
+            record.tally = tally;
+        }
+        if now != people.workers {
+            self.emit(EventKind::PeopleChanged {
+                place,
+                was: people.workers,
+                now,
+            });
+        }
+        Ok(())
+    }
+
     pub(crate) fn find_household_violations(
         &self,
         out: &mut Vec<Violation>,
@@ -237,6 +320,18 @@ impl World {
             let Some(people) = place.people else {
                 continue;
             };
+            // Growth is taken up as soon as it comes to a whole person,
+            // so a tally of a million or more was never settled.
+            if people.tally >= i64::from(MILLION) {
+                out.push(Violation::new(
+                    Rule::PeopleAreAccountedFor,
+                    format!(
+                        "the people of {} are owed {} millionths of a person, which is one or \
+                         more",
+                        place.id, people.tally
+                    ),
+                ));
+            }
             match (people.living, people.shops) {
                 (Some(living), Some(wake)) => {
                     waiting.insert(wake, Wake::Shopping(place.id));

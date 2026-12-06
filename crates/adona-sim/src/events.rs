@@ -171,6 +171,13 @@ pub enum EventKind {
         wanted: u64,
         got: u64,
     },
+    /// The number of people living at a place changed with how they
+    /// live: more after days of plenty, fewer after days of want.
+    PeopleChanged {
+        place: PlaceId,
+        was: u64,
+        now: u64,
+    },
     /// The controller of a place changed what it takes.
     TaxesSet {
         place: PlaceId,

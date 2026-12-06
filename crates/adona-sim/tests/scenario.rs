@@ -258,12 +258,15 @@ fn the_same_scenario_always_builds_the_same_world() {
     assert_eq!(Scenario::from_json(&written).unwrap(), scenario);
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 struct Tally {
     purchases: i64,
     wages: i64,
     went_without: u64,
     made: u64,
+    /// People added where nothing was wanting, and lost where it was.
+    grown: u64,
+    starved: u64,
 }
 
 impl EventSink for Tally {
@@ -276,6 +279,10 @@ impl EventSink for Tally {
             },
             EventKind::WentShort { wanted, got, .. } => self.went_without += wanted - got,
             EventKind::Made { quantity, .. } => self.made += quantity,
+            EventKind::PeopleChanged { was, now, .. } => {
+                self.grown += now.saturating_sub(was);
+                self.starved += was.saturating_sub(now);
+            }
             _ => {}
         }
     }
@@ -286,6 +293,14 @@ fn a_built_scenario_runs_on_its_own() {
     let mut world = leagues();
     let supply = total_money(&world);
     let towns = tagged(&world, "town").count() as i64;
+    let living = |world: &World| -> u64 {
+        world
+            .places()
+            .filter_map(|place| place.people)
+            .map(|people| people.workers)
+            .sum()
+    };
+    let began = living(&world);
 
     let mut first = Tally::default();
     world.advance(SimTime(YEAR), &mut first).unwrap();
@@ -302,7 +317,24 @@ fn a_built_scenario_runs_on_its_own() {
     // and its money keeps going round: in a year each town spends on
     // goods many times what its people and firms started with.
     assert!(first.went_without > 0);
-    assert_eq!(second.went_without, 0);
+    // People who want for nothing grow in number until something runs
+    // short, so a second year without any want at all is not to be had:
+    // a quarry outgrows what its cart brings and is cut back. It comes
+    // to next to nothing beside the first year's.
+    assert!(
+        second.went_without * 100 < first.went_without,
+        "{} and {}",
+        second.went_without,
+        first.went_without
+    );
+    assert!(second.grown > 10 * second.starved.max(1), "{second:?}");
+    // About two in a hundred a year, less what the first weeks cost.
+    let now = living(&world);
+    assert_eq!(
+        now,
+        began + first.grown + second.grown - first.starved - second.starved
+    );
+    assert!(now > began && now < began + began / 20, "{began} to {now}");
     assert!(second.purchases > towns * 5_000_000, "{}", second.purchases);
     assert!(second.wages > towns * 5_000_000);
     assert!(second.made > 0);
@@ -563,7 +595,6 @@ fn a_garrison_on_its_own_ground_beats_off_an_even_attack() {
     let defender = member(&world, garrison);
     let watch = watch_at(&world, northgate);
     let company = member(&world, watch);
-    let home = world.place(northgate).unwrap().people.unwrap();
 
     // Northgate's watch packs North's bread there and marches on
     // Eastmere, which has a watch of its own.
@@ -628,6 +659,7 @@ fn a_garrison_on_its_own_ground_beats_off_an_even_attack() {
         .unwrap();
     assert_eq!(world.harm_of(company), 48);
     assert_eq!(world.harm_of(defender), 40);
+    let home = world.place(northgate).unwrap().people.unwrap();
     let mut last: Vec<Event> = Vec::new();
     world
         .advance(SimTime(began.seconds() + 5 * DAY), &mut last)
@@ -652,8 +684,19 @@ fn a_garrison_on_its_own_ground_beats_off_an_even_attack() {
             ..
         } if home == northgate
     )));
+    // Whatever else became of Northgate's numbers that day came of how
+    // its people ate, and is told apart.
+    let (mut grown, mut starved) = (0, 0);
+    for event in &last {
+        if let EventKind::PeopleChanged { place, was, now } = event.kind {
+            if place == northgate {
+                grown += now.saturating_sub(was);
+                starved += was.saturating_sub(now);
+            }
+        }
+    }
     let after = world.place(northgate).unwrap().people.unwrap();
-    assert_eq!(after.workers, home.workers - 6);
+    assert_eq!(after.workers + starved, home.workers - 6 + grown);
     assert_eq!(after.serving, home.serving - 12);
     // It packed three weeks' bread and was out for one supply day. The
     // other two weeks' lies at Eastmere where it fell, still North's.

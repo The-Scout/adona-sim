@@ -53,6 +53,11 @@ pub struct People {
     /// The wake booked for their next shopping day, when they have a way
     /// of living to shop for.
     pub shops: Option<WakeKey>,
+    /// Growth or loss that has not yet come to a whole person, in
+    /// millionths of one. Below zero it is owed: more are due to be lost
+    /// than were free to go. See [`crate::households`].
+    #[serde(default)]
+    pub tally: i64,
 }
 
 /// What whoever controls a place takes of the money that changes hands

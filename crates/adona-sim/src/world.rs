@@ -522,6 +522,7 @@ impl World {
                     wage: people.wage,
                     living: people.living,
                     shops: None,
+                    tally: 0,
                 })
             }
             None => None,

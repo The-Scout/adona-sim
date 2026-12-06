@@ -84,6 +84,12 @@ or dearest first and oldest among equals. Nothing sets a price but the
 people asking and bidding. The people of a place have needs given as data:
 each shopping day they use up what they have, go short of what they lack,
 and bid a share of their savings for more, so wages come back as spending.
+How they live decides how many of them there are, where a scenario says
+so: a day that leaves them short of nothing adds a little to their number,
+and a day of want takes from it by as much as they went short. A people
+grows until something it needs runs out, and no further. In the shipped
+scenario that is about two in a hundred a year, and a quarry's people stop
+growing at what its cart can bring them.
 Whoever controls a place takes a share of the sales and wages paid there.
 A ten-year run of one town keeps every coin accounted for, turns the whole
 money supply over about eighteen times a year, and leaves nobody with a

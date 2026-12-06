@@ -112,7 +112,9 @@
         { "commodity": "cloth", "per_thousand": 50, "weight": 1 }
       ],
       "every": 86400,
-      "spends": 5000
+      "spends": 5000,
+      "grows": 55,
+      "shrinks": 2000
     }
   ],
   "actors": [

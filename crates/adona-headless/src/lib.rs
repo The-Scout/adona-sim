@@ -121,6 +121,10 @@ struct Tally {
     /// Objects and piles taken from enemies on ground their taker
     /// controls.
     seized: u64,
+    /// People added to places whose people wanted for nothing.
+    grown: u64,
+    /// People lost from places whose people went short.
+    starved: u64,
 }
 
 impl EventSink for Tally {
@@ -176,6 +180,10 @@ impl EventSink for Tally {
             EventKind::CrewFell { dead, .. } => self.dead = self.dead.saturating_add(dead),
             EventKind::Seized { things, .. } => {
                 self.seized = self.seized.saturating_add(things);
+            }
+            EventKind::PeopleChanged { was, now, .. } => {
+                self.grown = self.grown.saturating_add(now.saturating_sub(was));
+                self.starved = self.starved.saturating_add(was.saturating_sub(now));
             }
             EventKind::CrewReleased {
                 why: CrewEnd::Unpaid,
@@ -355,7 +363,11 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
     // actors.
     let mut holdings: BTreeMap<ActorId, u64> = BTreeMap::new();
     let mut unheld: u64 = 0;
+    let mut living: u128 = 0;
     for place in world.places() {
+        if let Some(people) = place.people {
+            living = living.saturating_add(u128::from(people.workers));
+        }
         match place.controller {
             Some(holder) => {
                 let count = holdings.entry(holder).or_default();
@@ -363,6 +375,21 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             }
             None => unheld = unheld.saturating_add(1),
         }
+    }
+    if tally.grown > 0 || tally.starved > 0 {
+        writeln!(
+            out,
+            "  {} people in all: {} more in places that wanted for nothing, {} fewer in places that went short.",
+            grouped(i128::try_from(living).unwrap_or(i128::MAX)),
+            grouped(i128::from(tally.grown)),
+            grouped(i128::from(tally.starved)),
+        )?;
+    } else if living > 0 {
+        writeln!(
+            out,
+            "  {} people in all.",
+            grouped(i128::try_from(living).unwrap_or(i128::MAX))
+        )?;
     }
     let (mut others, mut others_money) = (0u64, 0i128);
     writeln!(out, "  Who holds the ground:")?;

@@ -251,6 +251,14 @@ pub struct LivingSheet {
     pub needs: Vec<NeedSheet>,
     pub every: Span,
     pub spends: Share,
+    /// Parts in a million by which their number grows on a shopping day
+    /// that leaves them short of nothing.
+    #[serde(default)]
+    pub grows: u32,
+    /// Parts in a million by which it shrinks on one that finds them
+    /// with none of something they need.
+    #[serde(default)]
+    pub shrinks: u32,
 }
 
 /// An actor that exists apart from any one place: a state, a company.
@@ -954,6 +962,8 @@ impl<'a> Loader<'a> {
                 needs,
                 every: living.every,
                 spends: living.spends,
+                grows: living.grows,
+                shrinks: living.shrinks,
             };
             self.builder.living(spec).within(&within)?;
         }
