@@ -64,6 +64,17 @@ pub enum SimError {
         place: PlaceId,
         by: ActorId,
     },
+    /// There is no battle at the place.
+    NoBattle(PlaceId),
+    /// The battle at the place is the world's to fight: a host has to
+    /// take it in hand before saying how it went.
+    NotInHand(PlaceId),
+    /// The thing is not standing in the battle at the place with an
+    /// enemy there to harm it.
+    NotInBattle {
+        thing: ThingId,
+        place: PlaceId,
+    },
     /// The party's members take people to work them and it has none.
     Unmanned(PartyId),
     /// The party has a crew, which must be sent home before its members
@@ -232,6 +243,15 @@ impl std::fmt::Display for SimError {
             Oneself => write!(f, "this takes two different actors"),
             NotAtWar { actor, with } => write!(f, "{actor} is not at war with {with}"),
             Guarded { place, by } => write!(f, "{by} has a party holding {place}"),
+            NoBattle(place) => write!(f, "there is no battle at {place}"),
+            NotInHand(place) => write!(
+                f,
+                "the battle at {place} has not been taken in hand, so the world is fighting it"
+            ),
+            NotInBattle { thing, place } => write!(
+                f,
+                "{thing} is not in the battle at {place} with an enemy there to harm it"
+            ),
             Unmanned(party) => write!(f, "{party} has no crew"),
             Manned(party) => write!(f, "{party} has a crew, which must be sent home first"),
             OutOfSupply(party) => write!(f, "{party} is out of supply"),

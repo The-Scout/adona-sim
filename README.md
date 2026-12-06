@@ -27,6 +27,8 @@ in the workspace while that happens:
     while the goods stay where they are until something carries them;
   - the same starting world and the same commands give the same history on
     any machine, which makes saves small and rewinding exact;
+  - a game can take a battle in hand, play it out itself and say how it
+    went, and the world holds that to what is really there;
   - time moves by an agenda of what is due rather than by sweeping the
     whole world every day, so cost follows activity, not the age of the
     world;
@@ -183,6 +185,22 @@ taking a place takes all of this at once. In the shipped scenario the
 league that takes the quarry gets the quarry face, the stone already cut
 and the stores, and once it leaves a steward instructions the quarry cuts
 stone for its new owner with the same people.
+
+A game built on this can play a battle itself. The world works every
+battle out in outline; a host that wants one fought in detail, with a
+player in it, takes that battle in hand. From then on the world fights no
+rounds of it and waits to be told what harm was done, which the host can
+say as often as it likes until it hands the battle back or nobody is left
+to fight. The world does not ask whether the result is likely, so a
+player can win against any odds. It does hold the result to what is really
+there: only something standing in that battle, with an enemy there to
+have done it, can be harmed. What the host says then happens the way a
+round of the world's own would: what has taken all it could falls, its
+cargo is left lying, some of its crew do not come home, and ground changes
+hands if nobody is left to hold it. This is not a command, because it is
+nobody's decision, and nothing an actor or its steward can ask for reaches
+it. It is recorded alongside the commands, so a saved game that includes a
+battle somebody played rewinds and replays exactly.
 
 Still to move over from the legacy crate, roughly in this order: what
 each actor knows, faction decision-making, and contracts. Until then

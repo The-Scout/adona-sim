@@ -1,57 +1,70 @@
-//! Keeping a world: snapshots, the command log, and rewinding.
+//! Keeping a world: snapshots, the log of what came from outside, and
+//! rewinding.
 //!
 //! The simulation itself never touches a disk or a database. A host that
 //! wants persistence gives it a [`SimStore`], a small interface any backend
 //! can implement: a file, a database, a network service. [`MemoryStore`] is
 //! the reference implementation and keeps everything in memory.
 //!
-//! A [`Session`] ties a world to a store. It records every accepted command,
-//! passes events along, and takes a snapshot when the host asks for a
-//! checkpoint, and only then. Because the world is deterministic, that is
-//! enough to return to any earlier moment exactly: load the last snapshot
-//! before it and re-apply the commands since.
+//! A [`Session`] ties a world to a store. It records every accepted command
+//! and ruling, passes events along, and takes a snapshot when the host asks
+//! for a checkpoint, and only then. Because the world is deterministic, that
+//! is enough to return to any earlier moment exactly: load the last snapshot
+//! before it and re-apply what came from outside since.
 
 use crate::command::{Command, Receipt};
 use crate::events::{Event, EventSink};
 use crate::limits::Resource;
+use crate::rulings::Ruling;
 use crate::snapshot::Snapshot;
 use crate::time::SimTime;
 use crate::world::World;
 use crate::SimError;
 use serde::{Deserialize, Serialize};
 
-/// One accepted command, with when it was applied and its position in the
-/// world's whole history of commands.
+/// Something from outside that changed the world. These are the only
+/// things a world cannot work out again for itself, so they are what has
+/// to be kept to rebuild it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LoggedCommand {
-    pub index: u64,
-    pub at: SimTime,
-    pub command: Command,
+pub enum Input {
+    /// An actor did something.
+    Command(Command),
+    /// The host said how something it played out itself went.
+    Ruling(Ruling),
 }
 
-/// A point in a world's history: a time, and how many commands had been
+/// One accepted input, with when it was applied and its position in the
+/// world's whole history of them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Logged {
+    pub index: u64,
+    pub at: SimTime,
+    pub input: Input,
+}
+
+/// A point in a world's history: a time, and how many inputs had been
 /// accepted by then. The count is what tells apart the moments just before
 /// and just after a command given at the same instant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct Moment {
     pub at: SimTime,
-    pub commands: u64,
+    pub inputs: u64,
 }
 
 impl Moment {
     /// The moment after everything that happened at `time`, however many
-    /// commands that took.
+    /// inputs that took.
     pub fn end_of(time: SimTime) -> Moment {
         Moment {
             at: time,
-            commands: u64::MAX,
+            inputs: u64::MAX,
         }
     }
 
-    /// True if a state at `at` with `commands` accepted lies at or before
+    /// True if a state at `at` with `inputs` accepted lies at or before
     /// this moment.
-    fn includes(&self, at: SimTime, commands: u64) -> bool {
-        at <= self.at && commands <= self.commands
+    fn includes(&self, at: SimTime, inputs: u64) -> bool {
+        at <= self.at && inputs <= self.inputs
     }
 }
 
@@ -60,7 +73,17 @@ impl World {
     pub fn moment(&self) -> Moment {
         Moment {
             at: self.now(),
-            commands: self.commands_applied(),
+            inputs: self.inputs_applied(),
+        }
+    }
+
+    /// Takes an input of either kind. What it produced, if it was a
+    /// command, is not passed on: this is for replaying a record of
+    /// inputs that were accepted once already.
+    fn replay(&mut self, input: &Input) -> Result<(), SimError> {
+        match input {
+            Input::Command(command) => self.apply(command).map(|_| ()),
+            Input::Ruling(ruling) => self.rule(ruling),
         }
     }
 }
@@ -74,15 +97,15 @@ pub trait SimStore {
     /// The most recently saved snapshot taken at or before `moment`.
     fn snapshot_before(&self, moment: Moment) -> Result<Option<Snapshot>, Self::Error>;
 
-    fn log_command(&mut self, entry: LoggedCommand) -> Result<(), Self::Error>;
+    fn log_input(&mut self, entry: Logged) -> Result<(), Self::Error>;
 
-    /// Every logged command whose index is `index` or later, in order.
-    fn commands_from(&self, index: u64) -> Result<Vec<LoggedCommand>, Self::Error>;
+    /// Every logged input whose index is `index` or later, in order.
+    fn inputs_from(&self, index: u64) -> Result<Vec<Logged>, Self::Error>;
 
     fn log_events(&mut self, events: Vec<Event>) -> Result<(), Self::Error>;
 
     /// Forgets the future after a rewind: snapshots taken after `moment`,
-    /// commands from index `moment.commands` on, and events from sequence
+    /// inputs from index `moment.inputs` on, and events from sequence
     /// number `events` on.
     fn forget_after(&mut self, moment: Moment, events: u64) -> Result<(), Self::Error>;
 }
@@ -93,12 +116,12 @@ pub trait SimStore {
 pub struct Keep {
     /// The most recent events to keep. Older ones are let go.
     pub events: usize,
-    /// The most recent commands to keep. A rewind replays commands from a
-    /// snapshot, so when older commands are let go the snapshots that
-    /// needed them go too. A session that takes checkpoints never gets
-    /// here: each checkpoint lets the commands before the oldest kept
-    /// snapshot go.
-    pub commands: usize,
+    /// The most recent inputs (commands and rulings) to keep. A rewind
+    /// replays inputs from a snapshot, so when older ones are let go the
+    /// snapshots that needed them go too. A session that takes
+    /// checkpoints never gets here: each checkpoint lets the inputs
+    /// before the oldest kept snapshot go.
+    pub inputs: usize,
     /// The most memory, in bytes, to spend on snapshots. When a new one
     /// takes the total past this, the oldest are let go, and with them the
     /// ability to rewind to before the oldest one left.
@@ -109,7 +132,7 @@ impl Default for Keep {
     fn default() -> Keep {
         Keep {
             events: 250_000,
-            commands: 250_000,
+            inputs: 250_000,
             snapshot_bytes: 1024 * 1024 * 1024,
         }
     }
@@ -124,7 +147,7 @@ impl Default for Keep {
 #[derive(Debug, Clone)]
 pub struct MemoryStore {
     snapshots: Vec<Snapshot>,
-    commands: Vec<LoggedCommand>,
+    inputs: Vec<Logged>,
     events: Vec<Event>,
     keep: Keep,
 }
@@ -139,7 +162,7 @@ impl MemoryStore {
     pub fn keeping(keep: Keep) -> MemoryStore {
         MemoryStore {
             snapshots: Vec::new(),
-            commands: Vec::new(),
+            inputs: Vec::new(),
             events: Vec::new(),
             keep,
         }
@@ -149,8 +172,8 @@ impl MemoryStore {
         &self.snapshots
     }
 
-    pub fn commands(&self) -> &[LoggedCommand] {
-        &self.commands
+    pub fn inputs(&self) -> &[Logged] {
+        &self.inputs
     }
 
     pub fn events(&self) -> &[Event] {
@@ -174,11 +197,11 @@ impl SimStore for MemoryStore {
         while self.snapshots.len() > 1 && self.snapshot_bytes() > self.keep.snapshot_bytes {
             self.snapshots.remove(0);
         }
-        // Commands from before the oldest snapshot can never be replayed
+        // Inputs from before the oldest snapshot can never be replayed
         // again, so they go with it.
         if let Some(oldest) = self.snapshots.first() {
-            let from = oldest.commands_applied;
-            self.commands.retain(|entry| entry.index >= from);
+            let from = oldest.inputs_applied;
+            self.inputs.retain(|entry| entry.index >= from);
         }
         Ok(())
     }
@@ -189,31 +212,31 @@ impl SimStore for MemoryStore {
             .snapshots
             .iter()
             .rev()
-            .find(|snapshot| moment.includes(snapshot.at, snapshot.commands_applied))
+            .find(|snapshot| moment.includes(snapshot.at, snapshot.inputs_applied))
             .cloned())
     }
 
-    fn log_command(&mut self, entry: LoggedCommand) -> Result<(), Self::Error> {
-        self.commands.push(entry);
-        let slack = self.keep.commands / 4;
-        if self.commands.len() > self.keep.commands.saturating_add(slack) {
+    fn log_input(&mut self, entry: Logged) -> Result<(), Self::Error> {
+        self.inputs.push(entry);
+        let slack = self.keep.inputs / 4;
+        if self.inputs.len() > self.keep.inputs.saturating_add(slack) {
             // The subtraction cannot underflow: the length is over `keep`.
-            let excess = self.commands.len() - self.keep.commands;
-            if let Some(last_dropped) = excess.checked_sub(1).and_then(|i| self.commands.get(i)) {
-                // A snapshot is only good for rewinding while every command
+            let excess = self.inputs.len() - self.keep.inputs;
+            if let Some(last_dropped) = excess.checked_sub(1).and_then(|i| self.inputs.get(i)) {
+                // A snapshot is only good for rewinding while every input
                 // applied since it was taken is still here to replay.
                 let gone = last_dropped.index;
                 self.snapshots
-                    .retain(|snapshot| snapshot.commands_applied > gone);
+                    .retain(|snapshot| snapshot.inputs_applied > gone);
             }
-            self.commands.drain(..excess);
+            self.inputs.drain(..excess);
         }
         Ok(())
     }
 
-    fn commands_from(&self, index: u64) -> Result<Vec<LoggedCommand>, Self::Error> {
+    fn inputs_from(&self, index: u64) -> Result<Vec<Logged>, Self::Error> {
         Ok(self
-            .commands
+            .inputs
             .iter()
             .filter(|entry| entry.index >= index)
             .cloned()
@@ -235,8 +258,8 @@ impl SimStore for MemoryStore {
 
     fn forget_after(&mut self, moment: Moment, events: u64) -> Result<(), Self::Error> {
         self.snapshots
-            .retain(|snapshot| moment.includes(snapshot.at, snapshot.commands_applied));
-        self.commands.retain(|entry| entry.index < moment.commands);
+            .retain(|snapshot| moment.includes(snapshot.at, snapshot.inputs_applied));
+        self.inputs.retain(|entry| entry.index < moment.inputs);
         self.events.retain(|event| event.seq < events);
         Ok(())
     }
@@ -354,18 +377,30 @@ impl<S: SimStore> Session<S> {
 
     /// Applies a command and, if it was accepted, records it.
     pub fn apply(&mut self, command: Command) -> Result<Receipt, SessionError<S::Error>> {
-        let index = self.world.commands_applied();
+        let index = self.world.inputs_applied();
         let receipt = self.world.apply(&command)?;
-        let entry = LoggedCommand {
+        self.record(index, Input::Command(command))?;
+        Ok(receipt)
+    }
+
+    /// Gives the world a ruling and, if it was accepted, records it.
+    pub fn rule(&mut self, ruling: Ruling) -> Result<(), SessionError<S::Error>> {
+        let index = self.world.inputs_applied();
+        self.world.rule(&ruling)?;
+        self.record(index, Input::Ruling(ruling))
+    }
+
+    /// Records an input the world has just accepted, and what it did.
+    fn record(&mut self, index: u64, input: Input) -> Result<(), SessionError<S::Error>> {
+        let entry = Logged {
             index,
             at: self.world.now(),
-            command,
+            input,
         };
-        self.store.log_command(entry).map_err(SessionError::Store)?;
+        self.store.log_input(entry).map_err(SessionError::Store)?;
         self.store
             .log_events(self.world.take_events())
-            .map_err(SessionError::Store)?;
-        Ok(receipt)
+            .map_err(SessionError::Store)
     }
 
     /// Runs the world forward, passing its events to the store.
@@ -393,7 +428,7 @@ impl<S: SimStore> Session<S> {
 
     /// Returns the world to how it was at `moment`, and forgets what came
     /// after. The world is rebuilt from the last snapshot at or before that
-    /// moment by re-applying the commands recorded since.
+    /// moment by re-applying the inputs recorded since.
     ///
     /// Use [`World::moment`] to mark a point worth returning to, or
     /// [`Moment::end_of`] to name one by time alone.
@@ -407,14 +442,14 @@ impl<S: SimStore> Session<S> {
         let mut world = World::restore_within(&snapshot, self.world.limits())?;
         let recorded = self
             .store
-            .commands_from(world.commands_applied())
+            .inputs_from(world.inputs_applied())
             .map_err(SessionError::Store)?;
         for entry in recorded
             .iter()
-            .take_while(|entry| entry.at <= moment.at && entry.index < moment.commands)
+            .take_while(|entry| entry.at <= moment.at && entry.index < moment.inputs)
         {
             catch_up(&mut world, entry.at)?;
-            world.apply(&entry.command)?;
+            world.replay(&entry.input)?;
             // Replayed events are copies of ones the store already holds.
             world.take_events();
         }

@@ -29,6 +29,14 @@
 //! Nothing here polls. A battle begins and ends where holding ground is
 //! reckoned (see [`crate::holding`]), and one that is on has one wake
 //! booked for its next round.
+//!
+//! A host that would rather play a battle out itself can take it in
+//! hand: the world then fights no rounds of it, and the host says what
+//! harm was done, as often as it likes, until it hands the battle back or
+//! the battle ends. See [`crate::rulings`]. What the host says is held to
+//! what is really there, and lands through the same mechanics as a round
+//! here, so a battle that was played and one that was worked out leave
+//! the same kind of world behind.
 
 use crate::agenda::WakeKey;
 use crate::check::{Rule, Violation};
@@ -48,16 +56,44 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Battle {
     pub place: PlaceId,
     pub since: SimTime,
-    /// The wake booked for its next round.
-    pub wake: WakeKey,
+    /// The wake booked for its next round. None while a host has the
+    /// battle in hand, when no round is coming.
+    pub wake: Option<WakeKey>,
 }
 
-/// One actor's part in a round: what it brings and who stands to be hit.
-#[derive(Debug, Default)]
-struct Side {
-    strength: u64,
-    /// Its members there, each with the harm it can still take.
-    members: Vec<(u64, ThingId, PartyId)>,
+impl Battle {
+    /// Whether a host has taken this battle in hand.
+    pub fn in_hand(&self) -> bool {
+        self.wake.is_none()
+    }
+}
+
+/// One actor's part in a battle: what it brings and who stands to be hit.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Side {
+    /// The harm it does in a round.
+    pub strength: u64,
+    /// Its members there, in no particular order.
+    pub members: Vec<Member>,
+}
+
+/// A thing standing in a battle. The fields are in the order members are
+/// compared by, which is the order a round hits them in: the one with
+/// the least left to take first, then the oldest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Member {
+    /// The harm it can still take before it falls.
+    pub left: u64,
+    pub thing: ThingId,
+    pub party: PartyId,
+}
+
+/// Harm about to land on a member of a party.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Blow {
+    pub thing: ThingId,
+    pub party: PartyId,
+    pub harm: u64,
 }
 
 impl World {
@@ -100,6 +136,40 @@ impl World {
         Ok(strength)
     }
 
+    /// The sides at a place as a round would find them now: every actor
+    /// with a party holding it, what its parties there bring, and which
+    /// of their members stand to be hit. A host that plays a battle
+    /// itself starts from this.
+    pub fn sides_at(&self, place: PlaceId) -> Result<BTreeMap<ActorId, Side>, SimError> {
+        let mut sides: BTreeMap<ActorId, Side> = BTreeMap::new();
+        for ((_, party), actor) in self
+            .holding
+            .range((place, PartyId(0))..=(place, PartyId(u64::MAX)))
+        {
+            let side = sides.entry(*actor).or_default();
+            side.strength = side
+                .strength
+                .checked_add(self.strength_of(*party)?)
+                .ok_or(SimError::Overflow)?;
+            for member in self.things.at(Holder::Party(*party)) {
+                if let Body::Serial { design, .. } = member.body {
+                    side.members.push(Member {
+                        left: self.left_to_take(member.id, design)?,
+                        thing: member.id,
+                        party: *party,
+                    });
+                }
+            }
+        }
+        Ok(sides)
+    }
+
+    /// The harm a thing of this design can still take before it falls.
+    fn left_to_take(&self, thing: ThingId, design: DesignId) -> Result<u64, SimError> {
+        let toughness = self.catalog.design(design)?.spec.toughness;
+        Ok(toughness.saturating_sub(self.harm_of(thing)))
+    }
+
     /// Whether two actors at war with each other both hold `place`.
     fn fought_over(&self, place: PlaceId) -> bool {
         let holders = self.holders_at(place);
@@ -122,7 +192,7 @@ impl World {
                     Battle {
                         place,
                         since: self.now,
-                        wake,
+                        wake: Some(wake),
                     },
                 );
                 self.emit(EventKind::BattleBegun { place });
@@ -130,7 +200,11 @@ impl World {
             (Some(battle), false) => {
                 // When it is a round's own losses that end the battle the
                 // wake is already spent, and cancelling it does nothing.
-                self.agenda.cancel(battle.wake);
+                // A battle in a host's hands has none to cancel, and ends
+                // like any other: the next one here is the world's again.
+                if let Some(wake) = battle.wake {
+                    self.agenda.cancel(wake);
+                }
                 self.battles.remove(&place);
                 self.emit(EventKind::BattleEnded { place });
             }
@@ -141,9 +215,10 @@ impl World {
 
     /// A round of the battle at `place`.
     pub(crate) fn run_battle(&mut self, place: PlaceId, key: WakeKey) -> Result<(), SimError> {
-        if self.battles.get(&place).map(|battle| battle.wake) != Some(key) {
-            // A battle cancels its wake when it ends, so any other wake
-            // means the agenda and the battles disagree.
+        if self.battles.get(&place).and_then(|battle| battle.wake) != Some(key) {
+            // A battle cancels its wake when it ends or is taken in
+            // hand, so any other wake means the agenda and the battles
+            // disagree.
             return Err(SimError::Broken(vec![Violation::new(
                 Rule::AgendaMatchesProcesses,
                 format!("a round came due at {place}, where no battle was waiting for one"),
@@ -155,26 +230,7 @@ impl World {
 
         // Everything is measured before anything is hit, so the round is
         // the same whichever side is looked at first.
-        let mut sides: BTreeMap<ActorId, Side> = BTreeMap::new();
-        let holding: Vec<(PartyId, ActorId)> = self
-            .holding
-            .range((place, PartyId(0))..=(place, PartyId(u64::MAX)))
-            .map(|((_, party), actor)| (*party, *actor))
-            .collect();
-        for (party, actor) in holding {
-            let side = sides.entry(actor).or_default();
-            side.strength = side
-                .strength
-                .checked_add(self.strength_of(party)?)
-                .ok_or(SimError::Overflow)?;
-            for member in self.things.at(Holder::Party(party)) {
-                if let Body::Serial { design, .. } = member.body {
-                    let toughness = self.catalog.design(design)?.spec.toughness;
-                    let left = toughness.saturating_sub(self.harm_of(member.id));
-                    side.members.push((left, member.id, party));
-                }
-            }
-        }
+        let mut sides = self.sides_at(place)?;
         let mut coming: BTreeMap<ActorId, u64> = BTreeMap::new();
         for (actor, side) in &sides {
             let enemies: Vec<ActorId> = sides
@@ -202,37 +258,69 @@ impl World {
             }
         }
 
-        let mut emptied: BTreeSet<PartyId> = BTreeSet::new();
+        // What each side has coming falls on its members one at a time.
+        let mut blows: Vec<Blow> = Vec::new();
         for (actor, harm) in coming {
             let Some(side) = sides.remove(&actor) else {
                 continue;
             };
             let mut members = side.members;
-            // Least left to take first, then oldest.
             members.sort_unstable();
             let mut harm = harm;
-            for (left, thing, party) in members {
+            for Member { left, thing, party } in members {
                 if harm < left {
                     if harm > 0 {
-                        let carried = self.harm.entry(thing).or_default();
-                        *carried = carried.checked_add(harm).ok_or(SimError::Overflow)?;
-                        let total = *carried;
-                        self.emit(EventKind::ThingHarmed { thing, harm, total });
+                        blows.push(Blow { thing, party, harm });
                     }
                     break;
                 }
                 // `left` is at most `harm`.
                 harm -= left;
-                self.lose(thing, party, place, fighting)?;
-                if self.things.at(Holder::Party(party)).next().is_none() {
-                    emptied.insert(party);
-                }
+                blows.push(Blow {
+                    thing,
+                    party,
+                    harm: left,
+                });
+            }
+        }
+        self.land(place, &blows, fighting)?;
+
+        // If that did not end the battle, on to the next round.
+        if self.battles.get(&place).and_then(|battle| battle.wake) == Some(key) {
+            let wake = self.book(fighting.every, Wake::Battle(place))?;
+            if let Some(battle) = self.battles.get_mut(&place) {
+                battle.wake = Some(wake);
+            }
+        }
+        Ok(())
+    }
+
+    /// Harm lands on members of parties holding `place`, in the order
+    /// given. A member that takes all it had left falls; one that takes
+    /// less carries it. Shared by the world's own rounds and by a host's
+    /// say of how a battle it played went, so both leave the same marks.
+    fn land(&mut self, place: PlaceId, blows: &[Blow], fighting: Fighting) -> Result<(), SimError> {
+        let mut emptied: BTreeSet<PartyId> = BTreeSet::new();
+        for &Blow { thing, party, harm } in blows {
+            let Body::Serial { design, .. } = self.things.get(thing)?.body else {
+                return Err(SimError::NotInParty(thing));
+            };
+            if harm < self.left_to_take(thing, design)? {
+                let carried = self.harm.entry(thing).or_default();
+                *carried = carried.checked_add(harm).ok_or(SimError::Overflow)?;
+                let total = *carried;
+                self.emit(EventKind::ThingHarmed { thing, harm, total });
+                continue;
+            }
+            self.lose(thing, party, place, fighting)?;
+            if self.things.at(Holder::Party(party)).next().is_none() {
+                emptied.insert(party);
             }
         }
 
         // Parties with nothing left cease to exist. All of them stop
         // holding before the ground is looked at again, and it is looked
-        // at once: sides that destroy each other in the same round are
+        // at once: sides that destroy each other at the same moment are
         // both gone, and neither is left holding the place for the
         // instant between.
         for party in &emptied {
@@ -242,14 +330,90 @@ impl World {
         if !emptied.is_empty() {
             self.reckon(place)?;
         }
-        // If that did not end the battle, on to the next round.
-        if self.battles.get(&place).map(|battle| battle.wake) == Some(key) {
-            let wake = self.book(fighting.every, Wake::Battle(place))?;
-            if let Some(battle) = self.battles.get_mut(&place) {
-                battle.wake = wake;
-            }
-        }
         Ok(())
+    }
+
+    /// A host takes the battle at `place` in hand: the round that was
+    /// coming is called off and no more are booked until it is handed
+    /// back.
+    pub(crate) fn take_over(&mut self, place: PlaceId) -> Result<(), SimError> {
+        let battle = *self.battles.get(&place).ok_or(SimError::NoBattle(place))?;
+        let Some(wake) = battle.wake else {
+            return Err(SimError::NothingToDo);
+        };
+        self.agenda.cancel(wake);
+        if let Some(battle) = self.battles.get_mut(&place) {
+            battle.wake = None;
+        }
+        self.emit(EventKind::BattleTakenOver { place });
+        Ok(())
+    }
+
+    /// The host gives the battle at `place` back. The world's rounds go
+    /// on from here, the first a whole round from now: what was fought
+    /// in the host's hands is not fought over again.
+    pub(crate) fn hand_back(&mut self, place: PlaceId) -> Result<(), SimError> {
+        let battle = *self.battles.get(&place).ok_or(SimError::NoBattle(place))?;
+        if !battle.in_hand() {
+            return Err(SimError::NothingToDo);
+        }
+        let Some(fighting) = self.rules.fighting else {
+            // Battles only begin under a fighting rule, and rules do not
+            // change once a world is built.
+            return Err(SimError::NoBattle(place));
+        };
+        let wake = self.book(fighting.every, Wake::Battle(place))?;
+        if let Some(battle) = self.battles.get_mut(&place) {
+            battle.wake = Some(wake);
+        }
+        self.emit(EventKind::BattleHandedBack { place });
+        Ok(())
+    }
+
+    /// The host says what harm was done in the battle it has in hand at
+    /// `place`. Every thing named must be standing in that battle with
+    /// an enemy to have done it, and must have taken some; if any is
+    /// not, none of it happens.
+    pub(crate) fn fought(
+        &mut self,
+        place: PlaceId,
+        harm: &BTreeMap<ThingId, u64>,
+    ) -> Result<(), SimError> {
+        let battle = self.battles.get(&place).ok_or(SimError::NoBattle(place))?;
+        if !battle.in_hand() {
+            return Err(SimError::NotInHand(place));
+        }
+        let Some(fighting) = self.rules.fighting else {
+            return Err(SimError::NoBattle(place));
+        };
+        if harm.is_empty() {
+            return Err(SimError::NothingToDo);
+        }
+        // Everything is checked before anything is hit.
+        let holders = self.holders_at(place);
+        let mut opposed: BTreeMap<ActorId, bool> = BTreeMap::new();
+        let mut blows: Vec<Blow> = Vec::new();
+        for (&thing, &harm) in harm {
+            let out = SimError::NotInBattle { thing, place };
+            let record = self.things.get(thing)?;
+            let (Body::Serial { .. }, Holder::Party(party)) = (record.body, record.holder) else {
+                return Err(out);
+            };
+            let Some(&actor) = self.holding.get(&(place, party)) else {
+                return Err(out);
+            };
+            let has_enemy = *opposed
+                .entry(actor)
+                .or_insert_with(|| holders.iter().any(|other| self.at_war(actor, *other)));
+            if !has_enemy {
+                return Err(out);
+            }
+            if harm == 0 {
+                return Err(SimError::NothingToDo);
+            }
+            blows.push(Blow { thing, party, harm });
+        }
+        self.land(place, &blows, fighting)
     }
 
     /// A member of a party falls in the battle at `place`.
@@ -285,7 +449,10 @@ impl World {
         waiting: &mut BTreeMap<WakeKey, Wake>,
     ) {
         for battle in self.battles.values() {
-            waiting.insert(battle.wake, Wake::Battle(battle.place));
+            // One in a host's hands waits for the host, not for a wake.
+            if let Some(wake) = battle.wake {
+                waiting.insert(wake, Wake::Battle(battle.place));
+            }
         }
         // A battle is on exactly where enemies hold the same ground.
         let mut places: BTreeSet<PlaceId> = self.battles.keys().copied().collect();

@@ -1,9 +1,11 @@
 //! Battles: enemies holding the same ground fight for it, round by round,
-//! and what falls is gone.
+//! and what falls is gone. A host can take one in hand and say how it went
+//! instead.
 
 mod common;
 
 use adona_sim::actors::ActorSpec;
+use adona_sim::battles::{Member, Side};
 use adona_sim::catalog::{CommoditySpec, DesignSpec, Grade, Mass, ModeSpec, SlotSpec, Speed};
 use adona_sim::events::{Ending, Event, EventKind};
 use adona_sim::ids::*;
@@ -11,10 +13,12 @@ use adona_sim::ledger::{Money, Share};
 use adona_sim::places::{PeopleSpec, PlaceSpec, Position, Taxes};
 use adona_sim::routes::{Distance, RouteSpec};
 use adona_sim::rules::{Fighting, Rules};
+use adona_sim::storage::{Input, MemoryStore, Session, SessionError};
 use adona_sim::things::Holder;
 use adona_sim::time::{Calendar, SimTime, Span};
-use adona_sim::{Action, SimError, World, WorldBuilder};
+use adona_sim::{Action, Ruling, SimError, World, WorldBuilder};
 use common::{by, party_of, tags, DAY, YEAR_DAYS};
+use std::collections::BTreeMap;
 
 /// A hill that is nobody's and, 30 km down the road, a keep that is
 /// Blue's and has a hundred workers living at it. Red is at war with
@@ -252,6 +256,39 @@ fn until(world: &mut World, seconds: u64) -> Vec<EventKind> {
     world.advance(SimTime(seconds), &mut events).unwrap();
     world.check().unwrap();
     events.into_iter().map(|event| event.kind).collect()
+}
+
+/// Gives a ruling and returns what it did.
+fn rule(world: &mut World, ruling: Ruling) -> Vec<EventKind> {
+    world.take_events();
+    world.rule(&ruling).unwrap();
+    world.check().unwrap();
+    world
+        .take_events()
+        .into_iter()
+        .map(|event| event.kind)
+        .collect()
+}
+
+/// Asserts a ruling is refused with `expected`, changes nothing at all
+/// and is not counted.
+fn ruled_out(world: &mut World, ruling: Ruling, expected: SimError) {
+    let before = (world.digest().unwrap(), world.inputs_applied());
+    assert_eq!(world.rule(&ruling), Err(expected));
+    assert_eq!(
+        (world.digest().unwrap(), world.inputs_applied()),
+        before,
+        "a refused ruling changed the world"
+    );
+    world.check().unwrap();
+}
+
+/// What a host says was done in the battle at `place`.
+fn fought(place: PlaceId, harm: &[(ThingId, u64)]) -> Ruling {
+    Ruling::Fought {
+        place,
+        harm: harm.iter().copied().collect(),
+    }
 }
 
 fn fell(events: &[EventKind], thing: ThingId, at: PlaceId) -> bool {
@@ -770,4 +807,387 @@ fn a_battle_picks_up_where_it_was_saved() {
     assert_eq!(restored.digest().unwrap(), straight.digest().unwrap());
     // And it came to an end: one side or the other is gone.
     assert!(straight.battle_at(f.keep).is_none());
+}
+
+#[test]
+fn a_host_can_take_a_battle_in_hand_and_say_how_it_went() {
+    let (mut world, f) = field();
+    let reds = hold(&mut world, f.red, &[f.red_spear]);
+    let blues = hold(&mut world, f.blue, &[f.blue_spear]);
+    assert!(!world.battle_at(f.hill).unwrap().in_hand());
+
+    // The sides as the world measures them, which is where a host starts.
+    // Red had the hill first, so it fights on its own ground.
+    let sides = world.sides_at(f.hill).unwrap();
+    assert_eq!(sides.len(), 2);
+    assert_eq!(
+        sides[&f.red],
+        Side {
+            strength: 15,
+            members: vec![Member {
+                left: 40,
+                thing: f.red_spear,
+                party: reds
+            }],
+        }
+    );
+    assert_eq!(
+        sides[&f.blue],
+        Side {
+            strength: 10,
+            members: vec![Member {
+                left: 40,
+                thing: f.blue_spear,
+                party: blues
+            }],
+        }
+    );
+
+    // While the world is fighting the battle, nobody else says how it goes.
+    ruled_out(
+        &mut world,
+        fought(f.hill, &[(f.blue_spear, 5)]),
+        SimError::NotInHand(f.hill),
+    );
+    let took = rule(&mut world, Ruling::TakeOver { place: f.hill });
+    assert_eq!(took, vec![EventKind::BattleTakenOver { place: f.hill }]);
+    assert!(world.battle_at(f.hill).unwrap().in_hand());
+    ruled_out(
+        &mut world,
+        Ruling::TakeOver { place: f.hill },
+        SimError::NothingToDo,
+    );
+
+    // In hand, the world fights none of it. Left to itself, Blue's spear
+    // would have fallen on the third day.
+    assert_eq!(until(&mut world, 3 * DAY), vec![]);
+    assert_eq!(world.harm_of(f.red_spear), 0);
+    assert_eq!(world.harm_of(f.blue_spear), 0);
+    assert!(world.battle_at(f.hill).unwrap().in_hand());
+
+    // A battle in hand is saved and comes back in hand.
+    let restored = World::restore(&world.snapshot().unwrap()).unwrap();
+    restored.check().unwrap();
+    assert_eq!(restored.digest().unwrap(), world.digest().unwrap());
+    assert!(restored.battle_at(f.hill).unwrap().in_hand());
+
+    // The host says what was done, and may say it against the odds: here
+    // the weaker side has much the better of it.
+    let first = rule(
+        &mut world,
+        fought(f.hill, &[(f.red_spear, 39), (f.blue_spear, 5)]),
+    );
+    assert_eq!(
+        first,
+        vec![
+            EventKind::ThingHarmed {
+                thing: f.red_spear,
+                harm: 39,
+                total: 39
+            },
+            EventKind::ThingHarmed {
+                thing: f.blue_spear,
+                harm: 5,
+                total: 5
+            },
+        ]
+    );
+    assert_eq!(world.sides_at(f.hill).unwrap()[&f.red].members[0].left, 1);
+
+    // One more and Red's spear has taken all it could. It falls as it
+    // would in a round of the world's own, and the battle is over.
+    let last = rule(&mut world, fought(f.hill, &[(f.red_spear, 1)]));
+    assert!(fell(&last, f.red_spear, f.hill));
+    assert!(last.contains(&EventKind::PartyDisbanded {
+        party: reds,
+        place: f.hill
+    }));
+    assert!(last.contains(&EventKind::BattleEnded { place: f.hill }));
+    assert!(world.battle_at(f.hill).is_none());
+    assert!(world.party(reds).is_err());
+    assert!(world.is_holding(blues));
+    assert_eq!(world.harm_of(f.blue_spear), 5);
+    // Blue is left holding Red's hill unopposed, and its claim runs from
+    // that moment like any other.
+    let claim = world.claim_at(f.hill).unwrap();
+    assert_eq!((claim.by, claim.since), (f.blue, SimTime(3 * DAY)));
+    until(&mut world, 6 * DAY);
+    assert_eq!(world.place(f.hill).unwrap().controller, Some(f.blue));
+
+    // Four commands and three rulings were accepted; the refused were not.
+    assert_eq!(world.inputs_applied(), 7);
+    // Nothing is left in hand to give back.
+    ruled_out(
+        &mut world,
+        Ruling::HandBack { place: f.hill },
+        SimError::NoBattle(f.hill),
+    );
+}
+
+#[test]
+fn a_battle_handed_back_goes_on_a_whole_round_later() {
+    let (mut world, f) = field();
+    hold(&mut world, f.red, &[f.red_spear]);
+    hold(&mut world, f.blue, &[f.blue_spear]);
+    // Half a day in, with the first round half a day off, the host takes
+    // the battle, plays what comes to one round of it, and gives it back.
+    until(&mut world, DAY / 2);
+    ruled_out(
+        &mut world,
+        Ruling::HandBack { place: f.hill },
+        SimError::NothingToDo,
+    );
+    rule(&mut world, Ruling::TakeOver { place: f.hill });
+    rule(
+        &mut world,
+        fought(f.hill, &[(f.red_spear, 10), (f.blue_spear, 15)]),
+    );
+    let back = rule(&mut world, Ruling::HandBack { place: f.hill });
+    assert_eq!(back, vec![EventKind::BattleHandedBack { place: f.hill }]);
+    assert!(!world.battle_at(f.hill).unwrap().in_hand());
+    ruled_out(
+        &mut world,
+        Ruling::HandBack { place: f.hill },
+        SimError::NothingToDo,
+    );
+    ruled_out(
+        &mut world,
+        fought(f.hill, &[(f.blue_spear, 5)]),
+        SimError::NotInHand(f.hill),
+    );
+
+    // The round that was coming at the end of the first day was called
+    // off. The next is a whole day after the handing back, so what the
+    // host played is not fought over again.
+    assert_eq!(until(&mut world, DAY + DAY / 2 - 1), vec![]);
+    assert_eq!(
+        until(&mut world, DAY + DAY / 2),
+        vec![
+            EventKind::ThingHarmed {
+                thing: f.red_spear,
+                harm: 10,
+                total: 20
+            },
+            EventKind::ThingHarmed {
+                thing: f.blue_spear,
+                harm: 15,
+                total: 30
+            },
+        ]
+    );
+}
+
+#[test]
+fn a_ruling_is_held_to_what_is_really_there() {
+    let (mut world, f) = field();
+    hold(&mut world, f.red, &[f.red_spear]);
+    hold(&mut world, f.blue, &[f.blue_spear]);
+    // Green holds the hill too. Blue has a spear holding the keep, where
+    // nobody is fighting, and a cart at the hill in a party that is not
+    // holding. Red's ram stands loose at the hill.
+    hold(&mut world, f.green, &[f.green_spear]);
+    hold(&mut world, f.blue, &[f.blue_second]);
+    world
+        .apply(&by(
+            f.blue,
+            Action::FormParty {
+                members: vec![f.blue_cart],
+            },
+        ))
+        .unwrap();
+    // Red makes its peace with Green, which leaves Green holding the hill
+    // with no enemy on it while Red and Blue fight on.
+    order(
+        &mut world,
+        f.red,
+        Action::SetStance {
+            toward: f.green,
+            hostile: false,
+        },
+    );
+    assert!(world.battle_at(f.hill).is_some());
+    assert!(world.battle_at(f.keep).is_none());
+
+    // Where there is no battle there is nothing to take, say or give back.
+    for ruling in [
+        Ruling::TakeOver { place: f.keep },
+        fought(f.keep, &[(f.blue_second, 5)]),
+        Ruling::HandBack { place: f.keep },
+    ] {
+        ruled_out(&mut world, ruling, SimError::NoBattle(f.keep));
+    }
+
+    rule(&mut world, Ruling::TakeOver { place: f.hill });
+    // Saying nothing, or that something took no harm, changes nothing.
+    ruled_out(&mut world, fought(f.hill, &[]), SimError::NothingToDo);
+    ruled_out(
+        &mut world,
+        fought(f.hill, &[(f.blue_spear, 0)]),
+        SimError::NothingToDo,
+    );
+    // Only what stands in the battle can be harmed in it: not a thing
+    // standing loose, nor one in a party that is not holding, nor one
+    // holding somewhere else, nor one with no enemy there.
+    for thing in [f.red_ram, f.blue_cart, f.blue_second, f.green_spear] {
+        ruled_out(
+            &mut world,
+            fought(f.hill, &[(thing, 5)]),
+            SimError::NotInBattle {
+                thing,
+                place: f.hill,
+            },
+        );
+    }
+    let nothing = ThingId(999_999);
+    ruled_out(
+        &mut world,
+        fought(f.hill, &[(nothing, 5)]),
+        SimError::UnknownThing(nothing),
+    );
+    // One thing wrong and none of it happens.
+    ruled_out(
+        &mut world,
+        fought(f.hill, &[(f.blue_spear, 5), (f.red_ram, 5)]),
+        SimError::NotInBattle {
+            thing: f.red_ram,
+            place: f.hill,
+        },
+    );
+    assert_eq!(world.harm_of(f.blue_spear), 0);
+}
+
+#[test]
+fn what_a_host_says_fell_falls_as_in_a_round_of_the_worlds_own() {
+    let (mut world, f) = field();
+    let garrison = hold(&mut world, f.blue, &[f.blue_second]);
+    let levy = world
+        .apply(&by(
+            f.red,
+            Action::FormParty {
+                members: vec![f.red_levy],
+            },
+        ))
+        .map(party_of)
+        .unwrap();
+    order(&mut world, f.red, Action::Muster { party: levy });
+    order(&mut world, f.red, Action::Hold { party: levy });
+    let people = |world: &World| world.place(f.keep).unwrap().people.unwrap();
+    assert_eq!((people(&world).workers, people(&world).serving), (100, 20));
+
+    rule(&mut world, Ruling::TakeOver { place: f.keep });
+    // Both are said to have fallen at once, the levy to far more than it
+    // could take.
+    let end = rule(
+        &mut world,
+        fought(f.keep, &[(f.red_levy, 1_000), (f.blue_second, 40)]),
+    );
+    assert!(fell(&end, f.red_levy, f.keep));
+    assert!(fell(&end, f.blue_second, f.keep));
+    assert!(!end
+        .iter()
+        .any(|event| matches!(event, EventKind::ThingHarmed { .. })));
+    assert_eq!(world.harm_of(f.red_levy), 0);
+    assert_eq!(world.harm_of(f.blue_second), 0);
+    assert!(world.party(levy).is_err());
+    assert!(world.party(garrison).is_err());
+    assert_eq!(end.last(), Some(&EventKind::BattleEnded { place: f.keep }));
+
+    // A quarter of the levy's twenty died with it, as the rules say, and
+    // the rest went home.
+    assert!(end.contains(&EventKind::CrewFell {
+        party: levy,
+        home: f.keep,
+        dead: 5,
+        spared: 15,
+    }));
+    assert_eq!((people(&world).workers, people(&world).serving), (95, 0));
+    // What it carried and what was fitted to it lie where it fell.
+    assert_eq!(
+        world.things().quantity(Holder::Place(f.keep), f.red, f.ore),
+        500
+    );
+    let banner = world.things().get(f.red_banner).unwrap();
+    assert_eq!(
+        (banner.holder, banner.owner),
+        (Holder::Place(f.keep), f.red)
+    );
+    // The garrison fell too, but Red was not left holding the keep alone
+    // for the instant between: no claim began, and it is still Blue's.
+    assert!(!end
+        .iter()
+        .any(|event| matches!(event, EventKind::ClaimBegun { .. })));
+    assert_eq!(world.claims().count(), 0);
+    assert_eq!(world.place(f.keep).unwrap().controller, Some(f.blue));
+}
+
+#[test]
+fn a_battle_that_was_played_replays_exactly() {
+    let (world, f) = field();
+    let mut session = Session::begin(world, MemoryStore::default()).unwrap();
+    for (actor, thing) in [(f.red, f.red_spear), (f.blue, f.blue_spear)] {
+        let members = vec![thing];
+        let party = session
+            .apply(by(actor, Action::FormParty { members }))
+            .map(party_of)
+            .unwrap();
+        session.apply(by(actor, Action::Hold { party })).unwrap();
+    }
+    // The world fights the first round: 10 to Red's spear, 15 to Blue's.
+    // Then the host takes the battle, and a day later says what it did.
+    session.advance(SimTime(DAY)).unwrap();
+    session.rule(Ruling::TakeOver { place: f.hill }).unwrap();
+    session.advance(SimTime(2 * DAY)).unwrap();
+    session
+        .rule(fought(f.hill, &[(f.red_spear, 7), (f.blue_spear, 3)]))
+        .unwrap();
+    let then = session.world().moment();
+    let digest_then = session.world().digest().unwrap();
+
+    // A refused ruling is not recorded.
+    let logged = session.store().inputs().len();
+    assert!(matches!(
+        session.rule(Ruling::Fought {
+            place: f.hill,
+            harm: BTreeMap::new()
+        }),
+        Err(SessionError::Sim(SimError::NothingToDo))
+    ));
+    assert_eq!(session.store().inputs().len(), logged);
+
+    // Handed back at the end of the second day, the world fights on: 27
+    // and 33 after the third day, and on the fourth Blue's spear falls.
+    session.rule(Ruling::HandBack { place: f.hill }).unwrap();
+    session.advance(SimTime(5 * DAY)).unwrap();
+    assert_eq!(session.world().harm_of(f.red_spear), 37);
+    assert!(session.world().things().get(f.blue_spear).is_err());
+    assert!(session.world().battle_at(f.hill).is_none());
+    let digest_end = session.world().digest().unwrap();
+
+    // The rulings were recorded in among the commands.
+    let rulings = |session: &Session<MemoryStore>| {
+        session
+            .store()
+            .inputs()
+            .iter()
+            .filter(|entry| matches!(entry.input, Input::Ruling(_)))
+            .count()
+    };
+    assert_eq!((session.store().inputs().len(), rulings(&session)), (7, 3));
+
+    // Back to just after the host had its say. No snapshot was taken
+    // since the start, so the world is rebuilt from there by going
+    // through the commands and the rulings again.
+    session.rewind(then).unwrap();
+    assert_eq!(session.world().moment(), then);
+    assert_eq!(session.world().digest().unwrap(), digest_then);
+    session.world().check().unwrap();
+    assert_eq!(session.world().harm_of(f.red_spear), 17);
+    assert_eq!(session.world().harm_of(f.blue_spear), 18);
+    assert!(session.world().battle_at(f.hill).unwrap().in_hand());
+    assert_eq!((session.store().inputs().len(), rulings(&session)), (6, 2));
+
+    // And the same again from there comes to the same end.
+    session.rule(Ruling::HandBack { place: f.hill }).unwrap();
+    session.advance(SimTime(5 * DAY)).unwrap();
+    assert_eq!(session.world().digest().unwrap(), digest_end);
 }

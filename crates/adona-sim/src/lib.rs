@@ -54,9 +54,13 @@
 //!   it, and harm that falls short stays with the thing that took it.
 //!   See [`battles`]. Whoever controls a place can take what its
 //!   enemies have there. See [`spoils`].
+//! - **A game can play a battle itself.** A host can take a battle in
+//!   hand, fight it however it likes, and tell the world what harm was
+//!   done. The world holds that to what is really there and carries it
+//!   out the way it would its own. See [`rulings`].
 //! - **History is repeatable.** The same starting world and the same
-//!   commands at the same times give the same result on any machine. See
-//!   [`world`].
+//!   commands and rulings at the same times give the same result on any
+//!   machine. See [`world`].
 //! - **Cost follows activity.** Time moves by an [`agenda`] of what is due,
 //!   not by sweeping the whole world on a fixed step, and history is handed
 //!   to the host as [`events`] rather than piling up in the running state.
@@ -106,6 +110,7 @@ pub mod relations;
 pub mod rounds;
 pub mod routes;
 pub mod rules;
+pub mod rulings;
 pub mod scenario;
 pub mod snapshot;
 pub mod spoils;
@@ -119,5 +124,6 @@ pub mod world;
 pub use build::WorldBuilder;
 pub use command::{Action, Command, Receipt};
 pub use error::SimError;
+pub use rulings::Ruling;
 pub use scenario::Scenario;
 pub use world::World;

@@ -34,6 +34,20 @@ runs on `crates/adona-sim-legacy`.
   left lying, undamaged; the thing itself is gone. Nothing is captured.
 - A side with several enemies shares its harm evenly among them,
   however big or small each is.
+- A host can take only a battle in hand, and can say only what harm was
+  done in it. It cannot yet say that something was captured, that goods
+  or shot were used up beyond the usual supply, or how many of a crew
+  lived: a share of every fallen thing's crew dies, as the scenario
+  sets, however the fight was played. Retreating is not part of a
+  ruling either; it is the owner's command to stand down or march off.
+- A battle in hand stays in hand until it is handed back or ends. If
+  it ends and enemies meet on the same ground again, that is a new
+  battle and the world fights it unless the host takes it too. Nothing
+  tells a host that a battle it might want has begun except the event.
+- The world does not judge whether what a host says happened was
+  likely, only whether it was possible. That is deliberate: a player
+  must be able to win against the odds. It also means a careless host
+  can decide any battle it has taken.
 - People who die with their thing are gone from their home's workers
   and that is all. Nothing mourns, flees or thinks worse of whoever
   sent them, and their home makes the loss good only as fast as any

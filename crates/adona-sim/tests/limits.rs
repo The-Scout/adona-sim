@@ -540,7 +540,7 @@ fn the_memory_store_lets_old_snapshots_go_and_says_so_when_asked_for_them() {
 fn a_session_that_never_checkpoints_loses_rewinding_and_not_its_memory() {
     let (world, toy) = working_world();
     let keep = Keep {
-        commands: 8,
+        inputs: 8,
         ..Keep::default()
     };
     let mut session = Session::begin(world, MemoryStore::keeping(keep)).unwrap();
@@ -550,7 +550,7 @@ fn a_session_that_never_checkpoints_loses_rewinding_and_not_its_memory() {
         session.apply(pay_one(&toy)).unwrap();
     }
 
-    assert!(session.store().commands().len() <= 10);
+    assert!(session.store().inputs().len() <= 10);
     assert!(
         session.store().snapshots().is_empty(),
         "the opening snapshot is no use without the commands that followed it"

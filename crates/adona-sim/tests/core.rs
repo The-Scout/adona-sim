@@ -1337,12 +1337,12 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
     assert_eq!(events_at_end, session.world().events_emitted());
 
     // A refused command is not recorded.
-    let logged = session.store().commands().len();
+    let logged = session.store().inputs().len();
     assert!(matches!(
         session.apply(by(toy.south, Action::StopJob { job })),
         Err(SessionError::Sim(SimError::NotYourJob { .. }))
     ));
-    assert_eq!(session.store().commands().len(), logged);
+    assert_eq!(session.store().inputs().len(), logged);
 
     // Back to day 31: between checkpoints, so it takes a snapshot and a replay.
     let (then, digest_then) = seen[30];
@@ -1357,8 +1357,8 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
     );
     assert!(store.events().iter().all(|event| event.at <= then.at));
     assert_eq!(
-        store.commands().len() as u64,
-        session.world().commands_applied()
+        store.inputs().len() as u64,
+        session.world().inputs_applied()
     );
     assert!(store
         .events()

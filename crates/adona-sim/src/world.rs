@@ -3,20 +3,22 @@
 //! # How a world is used
 //!
 //! A [`WorldBuilder`](crate::WorldBuilder) lays out the starting situation.
-//! From then on the world changes in exactly two ways:
+//! From then on the world changes in exactly three ways:
 //!
 //! - a [`Command`](crate::Command) from outside, saying what an actor does;
+//! - a [`Ruling`](crate::Ruling) from outside, saying how something the
+//!   host took in hand and played out itself went;
 //! - the passage of time, through [`World::advance`], which runs whatever
 //!   the agenda says is due.
 //!
 //! # Determinism
 //!
-//! The same starting world, given the same commands at the same times,
-//! produces the same history on every machine. Everything here serves that:
-//! whole-number arithmetic only, ordered collections only, chance derived
-//! from the seed instead of drawn from a stream, and one id counter. It is
-//! what makes a save small (a snapshot plus the commands since), rewinding
-//! exact, and a multiplayer inventory checkable.
+//! The same starting world, given the same commands and rulings at the
+//! same times, produces the same history on every machine. Everything here
+//! serves that: whole-number arithmetic only, ordered collections only,
+//! chance derived from the seed instead of drawn from a stream, and one id
+//! counter. It is what makes a save small (a snapshot plus what came from
+//! outside since), rewinding exact, and a multiplayer inventory checkable.
 //!
 //! # Mechanics and permission are separate
 //!
@@ -83,7 +85,7 @@ pub struct World {
     pub(crate) now: SimTime,
     pub(crate) ids: Ids,
     pub(crate) events_emitted: u64,
-    pub(crate) commands_applied: u64,
+    pub(crate) inputs_applied: u64,
     pub(crate) catalog: Catalog,
     pub(crate) ledger: Ledger,
     pub(crate) actors: BTreeMap<ActorId, Actor>,
@@ -158,7 +160,7 @@ impl World {
             now: SimTime::START,
             ids: Ids::new(),
             events_emitted: 0,
-            commands_applied: 0,
+            inputs_applied: 0,
             catalog: Catalog::default(),
             ledger: Ledger::default(),
             actors: BTreeMap::new(),
@@ -267,9 +269,10 @@ impl World {
         self.events_emitted
     }
 
-    /// How many commands this world has accepted in its whole history.
-    pub fn commands_applied(&self) -> u64 {
-        self.commands_applied
+    /// How many commands and rulings this world has accepted in its whole
+    /// history: everything that came from outside.
+    pub fn inputs_applied(&self) -> u64 {
+        self.inputs_applied
     }
 
     /// The mass of a thing with everything fitted to and stowed in it.
@@ -388,7 +391,7 @@ impl World {
     /// Books a wake `after` from now. The delay must be positive: a process
     /// that could wake itself at the current instant could loop forever, and
     /// a strictly later wake is what makes advancing to the present a no-op,
-    /// which replaying a command log relies on.
+    /// which replaying a log of commands relies on.
     pub(crate) fn book(&mut self, after: Span, wake: Wake) -> Result<WakeKey, SimError> {
         if after.is_zero() {
             return Err(SimError::InvalidDefinition(

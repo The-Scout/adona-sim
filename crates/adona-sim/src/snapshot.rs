@@ -20,15 +20,15 @@ use std::io;
 
 /// Bumped whenever the saved layout changes, so an old snapshot is
 /// recognised instead of misread.
-pub const SNAPSHOT_FORMAT: u32 = 10;
+pub const SNAPSHOT_FORMAT: u32 = 11;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
     pub format: u32,
     pub at: SimTime,
-    /// How many commands the world had accepted when this was taken. Replay
-    /// continues from the command with this index.
-    pub commands_applied: u64,
+    /// How many commands and rulings the world had accepted when this was
+    /// taken. Replay continues from the one with this index.
+    pub inputs_applied: u64,
     pub digest: u64,
     pub bytes: Vec<u8>,
 }
@@ -107,7 +107,7 @@ impl World {
         Ok(Snapshot {
             format: SNAPSHOT_FORMAT,
             at: self.now,
-            commands_applied: self.commands_applied,
+            inputs_applied: self.inputs_applied,
             digest: measure.hash,
             bytes,
         })

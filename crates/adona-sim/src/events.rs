@@ -285,6 +285,15 @@ pub enum EventKind {
     BattleEnded {
         place: PlaceId,
     },
+    /// A host took the battle at a place in hand: the world fights no
+    /// rounds of it until it is handed back.
+    BattleTakenOver {
+        place: PlaceId,
+    },
+    /// The host gave the battle at a place back to the world.
+    BattleHandedBack {
+        place: PlaceId,
+    },
     /// A thing took harm in battle that fell short of destroying it.
     /// `total` is all the harm it now carries.
     ThingHarmed {

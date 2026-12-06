@@ -627,7 +627,7 @@ fn the_same_town_runs_for_ten_years_on_standing_instructions() {
             .check()
             .unwrap_or_else(|violations| panic!("year {year}: {violations:?}"));
         assert_eq!(total_money(&world), supply, "year {year}");
-        assert_eq!(world.commands_applied(), 3);
+        assert_eq!(world.inputs_applied(), 3);
         tallies.push(tally);
         wealth.push(
             everyone

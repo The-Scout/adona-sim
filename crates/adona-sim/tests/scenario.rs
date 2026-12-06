@@ -306,7 +306,7 @@ fn a_built_scenario_runs_on_its_own() {
     world.advance(SimTime(YEAR), &mut first).unwrap();
     world.check().unwrap();
     assert_eq!(total_money(&world), supply);
-    assert_eq!(world.commands_applied(), 0);
+    assert_eq!(world.inputs_applied(), 0);
 
     let mut second = Tally::default();
     world.advance(SimTime(2 * YEAR), &mut second).unwrap();

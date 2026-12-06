@@ -1,10 +1,15 @@
-//! Commands: how anything from outside changes the world.
+//! Commands: how anyone acts in the world.
 //!
 //! A command says which actor is acting and what they do. The player's
 //! company, a faction's planning, an admin tool and a mod all go through
 //! this one door, under the same rules. That is what makes the list of
 //! accepted commands, with their times, a complete account of everything
 //! that was decided, and so enough to rebuild the world from a snapshot.
+//!
+//! The one other thing that comes from outside is not a decision: a host
+//! that played a battle out itself saying how it went. That is a
+//! [`Ruling`](crate::rulings::Ruling), kept apart so that nothing an
+//! actor can ask for reaches it, and recorded alongside the commands.
 //!
 //! A command either happens completely or is refused with the world
 //! untouched. This module decides whether the actor *may* do the thing; the
@@ -504,8 +509,8 @@ impl World {
                 Receipt::Done
             }
         };
-        self.commands_applied = self
-            .commands_applied
+        self.inputs_applied = self
+            .inputs_applied
             .checked_add(1)
             .ok_or(SimError::Overflow)?;
         Ok(receipt)
