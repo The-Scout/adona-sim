@@ -24,9 +24,12 @@ generations in the workspace:
 Every rule below applies to the new core. Where a rule points at a file as
 its worked example, that file is in `crates/adona-sim-legacy` unless it
 says otherwise; the new core's own examples of the same patterns are
-`build.rs` (plain spec structs in, real ids out), `things.rs` (an index
-built so nothing rescans the world) and `ledger.rs` (checked arithmetic,
-validate before writing).
+`build.rs` (plain spec structs in, real ids out), `chain.rs` (a generator
+that builds a whole tiered chain from one spec and returns its ids),
+`things.rs` (an index built so nothing rescans the world), `ledger.rs`
+(checked arithmetic, validate before writing) and `industry.rs` (a process
+that plans a whole step, refuses it if anything is missing, and only then
+changes the world, with one wake booked and no polling).
 
 ## Build everything modular, generic, and expandable
 

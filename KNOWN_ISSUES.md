@@ -8,12 +8,19 @@ remote exists.
 ### The new core does not have a war in it yet
 
 `crates/adona-sim` is being rebuilt from the ground up (see the README for
-what is done). Until movement, industry, markets and war land there, the
-viewer and the demo run on `crates/adona-sim-legacy`.
+what is done). Until markets and war land there, the viewer and the demo
+run on `crates/adona-sim-legacy`.
 
-- Working a deposit costs nothing yet. Labour, wages and equipment arrive
-  with industry; until then extraction is limited only by the deposit's own
-  rate.
+- Wages only flow one way so far. Households are paid for their work but
+  have nothing to spend it on until markets arrive, so over a long run
+  money collects with them.
+- A job that runs short of something ends and says what was missing. It
+  does not wait and try again by itself; that is on purpose (an idle
+  factory should cost nothing), but it means something has to give the
+  order again, and until faction decision-making lands that something is
+  the host.
+- People are a count of workers per place. They do not grow, shrink, move
+  or need feeding yet, and a facility costs nothing to keep standing.
 - Snapshots are JSON. Fine for now, bulky for a very large world; the
   format sits behind `World::snapshot` and can change without touching
   anything else.

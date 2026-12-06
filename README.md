@@ -19,6 +19,9 @@ in the workspace while that happens:
     with parts in slots and cargo in containers nesting properly;
   - money only moves between accounts, so nothing is ever minted by
     accident;
+  - nothing is made from nothing: goods come out of the ground or out of
+    other goods, through a facility running a recipe that takes time, and
+    the people who do the work are paid for it;
   - the same starting world and the same commands give the same history on
     any machine, which makes saves small and rewinding exact;
   - time moves by an agenda of what is due rather than by sweeping the
@@ -49,15 +52,23 @@ that interface, not something the core depends on.
 ## Where the rebuild stands
 
 Done in the new core: time and scheduling, the money ledger, things with
-owners and holders, deposits that are worked until they run out, places
-joined by routes, parties that travel them and can be found on the road at
-any moment, commands, events, snapshots, rewinding, safety limits, and the
-consistency checker.
+owners and holders, places joined by routes, parties that travel them and
+can be found on the road at any moment, commands, events, snapshots,
+rewinding, safety limits, and the consistency checker.
 
-Still to move over from the legacy crate, roughly in this order: industry,
-markets, a generated map, war, what each actor knows, faction
-decision-making, and contracts. Until then, the legacy crate is the one
-with a war in it.
+Industry is in too. A mine, a refinery and a factory are one kind of thing:
+an object whose design lets it work by some method. Given a job, it runs a
+recipe over and over: it uses up real inputs (from its owner's stock or
+from a deposit in the ground), keeps workers from the local population
+busy, pays their wages to the households of the place, and leaves what it
+made when the time is up. Recipes are checked so that none can turn out
+more matter than it takes in, tooling fitted to a facility lends it
+capacity, and a generator builds a whole tiered chain of a material from
+one description.
+
+Still to move over from the legacy crate, roughly in this order: markets, a
+generated map, war, what each actor knows, faction decision-making, and
+contracts. Until then, the legacy crate is the one with a war in it.
 
 ## Safety limits
 
@@ -82,6 +93,7 @@ number there and run again; nothing needs recompiling.
 
 ```
 cargo test --workspace                          # run the full test suite
+cargo run --example haul -p adona-sim           # new core: a quarry, its paid hands and a haulier
 cargo run --example demo -p adona-sim-legacy    # headless day-by-day narration (legacy)
 cargo run -p adona-game                         # the Bevy strategic observer GUI (legacy)
 ```
