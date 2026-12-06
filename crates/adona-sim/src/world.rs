@@ -32,6 +32,7 @@ use crate::agenda::{Agenda, WakeKey};
 use crate::battles::Battle;
 use crate::catalog::{Catalog, Mass};
 use crate::check::{Rule, Violation};
+use crate::contracts::Contract;
 use crate::deposits::Deposit;
 use crate::dice::Dice;
 use crate::events::{Discard, Ending, Event, EventKind, EventSink, Reason};
@@ -83,6 +84,8 @@ pub enum Wake {
     Marshal(ActorId),
     /// A grudge the first actor bears the second is due to end.
     Calm(ActorId, ActorId),
+    /// A contract falls due.
+    Due(ContractId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -149,6 +152,17 @@ pub struct World {
     /// each and against whom.
     #[serde(with = "crate::pairs", default)]
     pub(crate) grudges: BTreeMap<(ActorId, ActorId), Grudge>,
+    /// The offers of work that stand and the contracts that are running.
+    #[serde(default)]
+    pub(crate) contracts: BTreeMap<ContractId, Contract>,
+    /// Which contracts are about taking or keeping each place. Derived
+    /// from `contracts`.
+    #[serde(default)]
+    pub(crate) contracts_at: BTreeMap<PlaceId, BTreeSet<ContractId>>,
+    /// Which contracts are about destroying each object. Derived from
+    /// `contracts`.
+    #[serde(default)]
+    pub(crate) contracts_on: BTreeMap<ThingId, BTreeSet<ContractId>>,
     /// Places being taken, by place.
     pub(crate) claims: BTreeMap<PlaceId, Claim>,
     /// Places being fought over, by place.
@@ -216,6 +230,9 @@ impl World {
             hostile: BTreeSet::new(),
             tempers: BTreeMap::new(),
             grudges: BTreeMap::new(),
+            contracts: BTreeMap::new(),
+            contracts_at: BTreeMap::new(),
+            contracts_on: BTreeMap::new(),
             holding: BTreeMap::new(),
             claims: BTreeMap::new(),
             battles: BTreeMap::new(),
@@ -418,6 +435,7 @@ impl World {
             Wake::Battle(place) => self.run_battle(place, key),
             Wake::Marshal(actor) => self.run_marshal(actor, key),
             Wake::Calm(actor, toward) => self.run_calm(actor, toward, key),
+            Wake::Due(contract) => self.run_due(contract, key),
         }
     }
 
@@ -793,6 +811,9 @@ impl World {
                     thing: record,
                     cause,
                 });
+                // Someone may have been paid to see it gone (see
+                // [`crate::contracts`]).
+                self.target_ended(&record, cause)?;
             }
             None => self.emit(EventKind::PileReduced {
                 thing,
@@ -831,6 +852,7 @@ impl World {
         self.find_knowledge_violations(&mut out);
         self.find_marshal_violations(&mut out, &mut waiting);
         self.find_temper_violations(&mut out, &mut waiting);
+        self.find_contract_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(

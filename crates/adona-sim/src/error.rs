@@ -32,6 +32,7 @@ pub enum SimError {
     UnknownLiving(LivingId),
     UnknownSteward(StewardId),
     UnknownRound(RoundId),
+    UnknownContract(ContractId),
 
     /// A definition was rejected; the text says which rule it broke.
     InvalidDefinition(&'static str),
@@ -195,6 +196,32 @@ pub enum SimError {
     /// The thing is set out for sale, or is part of something that is.
     /// The offer must be withdrawn before anything else is done with it.
     OnOffer(ThingId),
+    /// The actor is not the party to the contract who may do this with
+    /// it: only the employer takes an offer back, only whoever it was
+    /// offered to signs it, and only whoever signed carries it out or
+    /// gives it up.
+    NotYourContract {
+        actor: ActorId,
+        contract: ContractId,
+    },
+    /// The contract has been signed, so it can be neither signed again
+    /// nor taken back.
+    AlreadySigned(ContractId),
+    /// The contract is an offer nobody has signed, so there is nobody
+    /// to carry it out or give it up.
+    NotSigned(ContractId),
+    /// The thing is not what the contract asks to have delivered, or not
+    /// where it asks to have it.
+    NotWhatWasAsked {
+        contract: ContractId,
+        thing: ThingId,
+    },
+    /// More was offered in delivery than the contract still wants.
+    OverDelivery {
+        contract: ContractId,
+        wanted: u64,
+        offered: u64,
+    },
     /// A limit was reached and the simulation stopped rather than grow or
     /// run on past it. The world is intact and nothing is lost: deal with
     /// the limit and carry on. See [`crate::limits`].
@@ -239,6 +266,7 @@ impl std::fmt::Display for SimError {
             UnknownLiving(id) => write!(f, "unknown {id}"),
             UnknownSteward(id) => write!(f, "unknown {id}"),
             UnknownRound(id) => write!(f, "unknown {id}"),
+            UnknownContract(id) => write!(f, "unknown {id}"),
             InvalidDefinition(rule) => write!(f, "invalid definition: {rule}"),
             DuplicateKey(key) => write!(f, "the key {key:?} is already in use"),
             NotOwner { actor, thing } => write!(f, "{actor} does not own {thing}"),
@@ -318,6 +346,23 @@ impl std::fmt::Display for SimError {
             OnOffer(id) => write!(
                 f,
                 "{id} is set out for sale; withdraw the offer before doing anything else with it"
+            ),
+            NotYourContract { actor, contract } => {
+                write!(f, "{contract} is not {actor}'s to do that with")
+            }
+            AlreadySigned(id) => write!(f, "{id} has been signed"),
+            NotSigned(id) => write!(f, "{id} has not been signed by anyone"),
+            NotWhatWasAsked { contract, thing } => write!(
+                f,
+                "{thing} is not what {contract} asks for, or not where it asks for it"
+            ),
+            OverDelivery {
+                contract,
+                wanted,
+                offered,
+            } => write!(
+                f,
+                "{contract} still wants {wanted} and {offered} were offered"
             ),
             LimitReached { what, count, limit } => {
                 write!(f, "{}", what.stop_message(*count, *limit))

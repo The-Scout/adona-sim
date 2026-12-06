@@ -44,7 +44,7 @@ pub enum Rule {
     /// Every offer has its goods set aside and every bid has its money set
     /// aside: what stands on a place's stalls is exactly what the open
     /// offers there add up to, and what an actor holds back is exactly
-    /// what its open bids could cost.
+    /// what its open bids could cost and its contracts have set aside.
     OrdersAreBacked,
     /// No bid is left standing beside an offer from someone else that it
     /// could have taken.
@@ -67,6 +67,10 @@ pub enum Rule {
     /// or has a party standing there, and what anyone remembers of a
     /// place is of a moment that has been.
     KnowledgeIsKept,
+    /// Every contract is between actors who could have made it, on terms
+    /// an offer could have been made on, and about something that is
+    /// still there and still undecided.
+    ContractsAreKept,
     /// The id counter is ahead of every id in use.
     IdsAreUnique,
 }

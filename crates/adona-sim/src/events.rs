@@ -11,6 +11,7 @@
 //! thing itself is gone.
 
 use crate::catalog::{Grade, Speed};
+use crate::contracts::{Contract, Outcome};
 use crate::crews::CrewEnd;
 use crate::holding::ClaimEnd;
 use crate::ids::*;
@@ -51,6 +52,19 @@ pub enum Reason {
     BidReleased { order: OrderId },
     /// Whoever controls this place took its share.
     Tax { place: PlaceId },
+    /// Money was set aside against a contract: the employer's pay and
+    /// advance when it was offered, or the contractor's bond when it was
+    /// signed.
+    ContractHeld { contract: ContractId },
+    /// Money set aside against a contract went back to whoever set it
+    /// aside.
+    ContractReleased { contract: ContractId },
+    /// The employer's advance went to the contractor on signing.
+    ContractAdvance { contract: ContractId },
+    /// The employer's pay went to the contractor for a contract met.
+    ContractPay { contract: ContractId },
+    /// The contractor's bond went to the employer for a contract failed.
+    ContractForfeit { contract: ContractId },
 }
 
 /// Why goods left play.
@@ -243,6 +257,28 @@ pub enum EventKind {
         actor: ActorId,
         by: ActorId,
         why: Provocation,
+    },
+    /// An employer offered work on these terms and set the money aside.
+    ContractOffered {
+        contract: Contract,
+    },
+    /// An actor took an offer up. Its terms are fixed from here.
+    ContractSigned {
+        contract: ContractId,
+        by: ActorId,
+    },
+    /// The contractor handed the employer part or all of a delivery.
+    /// `thing` is the record the goods are in now.
+    Delivered {
+        contract: ContractId,
+        thing: ThingId,
+        quantity: u64,
+    },
+    /// A contract ended and is no longer part of the world. The money
+    /// that was set aside for it moved as its own events just before.
+    ContractEnded {
+        contract: ContractId,
+        how: Outcome,
     },
     /// An actor became hostile to another, or stopped being so.
     StanceSet {

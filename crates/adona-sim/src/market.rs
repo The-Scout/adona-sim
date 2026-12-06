@@ -298,7 +298,7 @@ impl World {
 
     /// The account an actor's bid money is set aside in, opened the first
     /// time it is needed.
-    fn held_account(&mut self, actor: ActorId) -> Result<AccountId, SimError> {
+    pub(crate) fn held_account(&mut self, actor: ActorId) -> Result<AccountId, SimError> {
         if let Some(account) = self.actor(actor)?.held {
             return Ok(account);
         }
@@ -929,7 +929,12 @@ impl World {
             ));
         }
 
-        // And every actor must hold back exactly what its bids could cost.
+        // And every actor must hold back exactly what its bids could cost
+        // and its contracts have set aside, which is kept in the same
+        // account (see [`crate::contracts`]).
+        for (actor, aside) in self.contract_money() {
+            *owed.entry(actor).or_default() += aside;
+        }
         for actor in self.actors.values() {
             let held = match actor.held {
                 Some(account) => match self.ledger.account(account) {
@@ -949,7 +954,7 @@ impl World {
                 out.push(Violation::new(
                     Rule::OrdersAreBacked,
                     format!(
-                        "{} holds back {held} but its bids could cost {bids}",
+                        "{} holds back {held} but its bids and contracts come to {bids}",
                         actor.id
                     ),
                 ));
@@ -958,7 +963,7 @@ impl World {
         for actor in owed.keys() {
             out.push(Violation::new(
                 Rule::ReferencesResolve,
-                format!("bids stand for unknown {actor}"),
+                format!("bids or contracts stand for unknown {actor}"),
             ));
         }
     }

@@ -17,6 +17,7 @@
 //! possible.
 
 use crate::catalog::Grade;
+use crate::contracts;
 use crate::events::{Ending, EventKind, Reason};
 use crate::ids::*;
 use crate::industry::Repeat;
@@ -177,6 +178,31 @@ pub enum Action {
     /// how long, replacing anything said before. `None` takes it back;
     /// hostilities it began stay as one's own choice.
     Temper { temper: Option<Temper> },
+    /// Offer work on these terms, to one actor or to whoever signs
+    /// first. The pay and the advance are set aside now. To change a
+    /// term, take the offer back and make another.
+    Propose {
+        to: Option<ActorId>,
+        terms: contracts::Terms,
+    },
+    /// Take back one's own offer of work, while nobody has signed it.
+    Retract { contract: ContractId },
+    /// Take up an offer of work. The bond it asks for is set aside, the
+    /// advance is paid, and its terms are fixed.
+    Sign { contract: ContractId },
+    /// Give up a contract one has signed, and lose the bond.
+    Abandon { contract: ContractId },
+    /// Hand the employer one's own goods, lying at the place a contract
+    /// wants them delivered. `quantity` picks part of a pile; `None`
+    /// means as much of it as the contract still wants.
+    Deliver {
+        contract: ContractId,
+        thing: ThingId,
+        quantity: Option<u64>,
+    },
+    /// Give a place one controls to another actor. What stands there
+    /// stays whose it was.
+    Cede { place: PlaceId, to: ActorId },
 }
 
 impl Action {
@@ -231,6 +257,13 @@ impl Action {
             | Action::Muster { .. }
             | Action::Discharge { .. }
             | Action::SetStance { hostile: false, .. } => &[Resource::BookedWakes],
+            // An offer is a record with the day it falls due booked.
+            Action::Propose { .. } => &[Resource::Contracts, Resource::BookedWakes],
+            // Part of a pile handed over can leave a second record.
+            Action::Deliver { .. } => &[Resource::Things],
+            // Whoever gives a place up may stop watching it, and those
+            // holding it for the one may start a claim against the other.
+            Action::Cede { .. } => &[Resource::BookedWakes, Resource::Sightings],
             // The last member to leave ends the party, and with it its
             // owner's watch on the place.
             Action::LeaveParty { .. } => &[Resource::BookedWakes, Resource::Sightings],
@@ -247,6 +280,9 @@ impl Action {
             | Action::StopJob { .. }
             | Action::SetTaxes { .. }
             | Action::Seize { .. }
+            | Action::Retract { .. }
+            | Action::Sign { .. }
+            | Action::Abandon { .. }
             | Action::Halt { .. } => &[],
         }
     }
@@ -268,6 +304,8 @@ pub enum Receipt {
     Steward(StewardId),
     /// The round the party was put on.
     Round(RoundId),
+    /// The offer of work that was made.
+    Contract(ContractId),
 }
 
 /// Where something is for the purpose of "are these together?".
@@ -550,6 +588,31 @@ impl World {
             }
             Action::Temper { temper } => {
                 self.set_temper(actor, *temper)?;
+                Receipt::Done
+            }
+            Action::Propose { to, terms } => Receipt::Contract(self.propose(actor, *to, *terms)?),
+            Action::Retract { contract } => {
+                self.retract(actor, *contract)?;
+                Receipt::Done
+            }
+            Action::Sign { contract } => {
+                self.sign(actor, *contract)?;
+                Receipt::Done
+            }
+            Action::Abandon { contract } => {
+                self.abandon(actor, *contract)?;
+                Receipt::Done
+            }
+            Action::Deliver {
+                contract,
+                thing,
+                quantity,
+            } => {
+                let lying = self.owned_loose(actor, *thing)?;
+                Receipt::Thing(self.deliver(actor, *contract, *thing, lying, *quantity)?)
+            }
+            Action::Cede { place, to } => {
+                self.cede(actor, *place, *to)?;
                 Receipt::Done
             }
         };

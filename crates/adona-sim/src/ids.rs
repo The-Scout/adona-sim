@@ -110,6 +110,11 @@ define_id!(
     /// A standing order to a party to carry goods round a set of stops.
     RoundId
 );
+define_id!(
+    /// One actor's promise to pay another for something done in the
+    /// world, from the moment it is offered until it ends.
+    ContractId
+);
 
 /// The world's single id counter.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

@@ -20,6 +20,7 @@
 //!   else goes to whatever the caller gave it to print on.
 
 use adona_guard::{Burst, MachineLimits, MachineWatch};
+use adona_sim::contracts::Outcome;
 use adona_sim::crews::CrewEnd;
 use adona_sim::events::{Ending, Event, EventKind, EventSink, Reason};
 use adona_sim::ids::{ActorId, CommodityId};
@@ -116,6 +117,16 @@ struct Tally {
     battles: u64,
     /// Times an actor was made hostile by its temper.
     provoked: u64,
+    /// Offers of work made.
+    offered: u64,
+    /// Offers of work taken up.
+    signed: u64,
+    /// Contracts that ended with the work done.
+    met: u64,
+    /// Contracts that ended with the contractor losing its bond.
+    failed: u64,
+    /// Money paid for contracted work, advances included.
+    contract_pay: i128,
     /// Crews that went home because their party's owner could not pay.
     unpaid: u64,
     /// Times a party found too little of what it uses on a supply day.
@@ -143,7 +154,15 @@ impl EventSink for Tally {
                     Reason::Purchase { .. } => self.purchases += amount,
                     Reason::Wages { .. } | Reason::CrewPay { .. } => self.wages += amount,
                     Reason::Tax { .. } => self.taxes += amount,
-                    Reason::Payment | Reason::BidHeld { .. } | Reason::BidReleased { .. } => {}
+                    Reason::ContractAdvance { .. } | Reason::ContractPay { .. } => {
+                        self.contract_pay += amount;
+                    }
+                    Reason::Payment
+                    | Reason::BidHeld { .. }
+                    | Reason::BidReleased { .. }
+                    | Reason::ContractHeld { .. }
+                    | Reason::ContractReleased { .. }
+                    | Reason::ContractForfeit { .. } => {}
                 }
             }
             EventKind::Traded {
@@ -179,6 +198,15 @@ impl EventSink for Tally {
             EventKind::ColumnSent { .. } => self.columns = self.columns.saturating_add(1),
             EventKind::BattleBegun { .. } => self.battles = self.battles.saturating_add(1),
             EventKind::Provoked { .. } => self.provoked = self.provoked.saturating_add(1),
+            EventKind::ContractOffered { .. } => self.offered = self.offered.saturating_add(1),
+            EventKind::ContractSigned { .. } => self.signed = self.signed.saturating_add(1),
+            EventKind::ContractEnded { how, .. } => match how {
+                Outcome::Met => self.met = self.met.saturating_add(1),
+                Outcome::Unmet | Outcome::Abandoned | Outcome::Lost => {
+                    self.failed = self.failed.saturating_add(1);
+                }
+                Outcome::Retracted | Outcome::Lapsed | Outcome::Void => {}
+            },
             EventKind::PartyOutOfSupply { .. } => {
                 self.unsupplied = self.unsupplied.saturating_add(1);
             }
@@ -327,6 +355,18 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             out,
             "  {} times an actor that had been keeping the peace was provoked.",
             grouped(i128::from(tally.provoked))
+        )?;
+    }
+    if tally.offered > 0 || tally.signed > 0 || tally.met > 0 || tally.failed > 0 {
+        writeln!(
+            out,
+            "  {} offers of work were made and {} taken up; {} contracts were met and {} \
+             failed; {} was paid for contracted work.",
+            grouped(i128::from(tally.offered)),
+            grouped(i128::from(tally.signed)),
+            grouped(i128::from(tally.met)),
+            grouped(i128::from(tally.failed)),
+            grouped(tally.contract_pay),
         )?;
     }
     if tally.taken > 0 {

@@ -286,7 +286,10 @@ impl World {
         if let Some(from) = from {
             self.look_again(from, place)?;
         }
-        self.take_spoils(place, by)
+        self.take_spoils(place, by)?;
+        // Someone may have been paid to bring this about, or to prevent
+        // it (see [`crate::contracts`]).
+        self.place_passed(place, from, by)
     }
 
     /// A claim has run its time: the place is the claimant's.

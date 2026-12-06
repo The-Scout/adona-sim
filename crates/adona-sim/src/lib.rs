@@ -69,6 +69,12 @@
 //!   it, and for how long. With a marshal that has leave to strike, it
 //!   is left alone by choice until then and answers with all it can
 //!   spare after. See [`tempers`].
+//! - **Work is paid for from money that is there.** An actor can offer
+//!   another pay for taking or keeping a place, delivering goods or
+//!   destroying one particular object. The pay is set aside when the
+//!   offer is made, the terms are fixed when it is signed, and the
+//!   world judges the outcome from what really happened. See
+//!   [`contracts`].
 //! - **A game can play a battle itself.** A host can take a battle in
 //!   hand, fight it however it likes, and tell the world what harm was
 //!   done. The world holds that to what is really there and carries it
@@ -105,6 +111,7 @@ pub mod catalog;
 pub mod chain;
 pub mod check;
 pub mod command;
+pub mod contracts;
 pub mod crews;
 pub mod deposits;
 pub mod dice;

@@ -9,6 +9,7 @@
 #![allow(dead_code)]
 
 pub mod field;
+pub mod march;
 
 use adona_sim::actors::ActorSpec;
 use adona_sim::catalog::{

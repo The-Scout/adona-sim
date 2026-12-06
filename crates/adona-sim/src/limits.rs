@@ -61,6 +61,8 @@ pub enum Resource {
     /// What actors know of places: one record for each place an actor
     /// is watching or remembers, and one for each force remembered there.
     Sightings,
+    /// Offers of work that stand and contracts that are running.
+    Contracts,
     /// Wakes booked on the agenda at one time.
     BookedWakes,
     /// Events produced by commands and not yet taken by the host.
@@ -94,6 +96,7 @@ impl Resource {
             Resource::Rounds => "rounds",
             Resource::Hostilities => "hostilities between actors",
             Resource::Sightings => "records of what actors know of places",
+            Resource::Contracts => "offers of work and contracts",
             Resource::BookedWakes => "booked wakes",
             Resource::PendingEvents => "events waiting to be collected",
             Resource::WakesPerAdvance => "wakes in one advance",
@@ -121,6 +124,7 @@ impl Resource {
             | Resource::Rounds
             | Resource::Hostilities
             | Resource::Sightings
+            | Resource::Contracts
             | Resource::BookedWakes => "raise the limit or make the world smaller to go on",
             Resource::PendingEvents => "collect the events to go on",
             Resource::WakesPerAdvance => "advance again to carry on",
@@ -177,6 +181,8 @@ pub struct Limits {
     /// What actors know of places: one record for each place an actor
     /// is watching or remembers, and one for each force remembered there.
     pub sightings: u64,
+    /// Offers of work that stand and contracts that are running.
+    pub contracts: u64,
     /// Wakes booked on the agenda at one time.
     pub booked_wakes: u64,
     /// Events produced by commands that the host has not yet collected.
@@ -224,6 +230,10 @@ impl Default for Limits {
             // and numbers: this many is some tens of megabytes. Enough
             // for a hundred actors to know ten thousand places each.
             sightings: 1_000_000,
+            // A contract is its terms, a few ids and one booked wake.
+            // Only offers that stand and contracts that are running
+            // count: one that has ended is gone.
+            contracts: 100_000,
             booked_wakes: 1_000_000,
             pending_events: 100_000,
             // Around a second of work in an unoptimized build and a
@@ -255,6 +265,7 @@ impl Limits {
             rounds: u64::MAX,
             hostilities: u64::MAX,
             sightings: u64::MAX,
+            contracts: u64::MAX,
             booked_wakes: u64::MAX,
             pending_events: u64::MAX,
             wakes_per_advance: u64::MAX,
@@ -281,6 +292,7 @@ impl Limits {
             Resource::Rounds => self.rounds,
             Resource::Hostilities => self.hostilities,
             Resource::Sightings => self.sightings,
+            Resource::Contracts => self.contracts,
             Resource::BookedWakes => self.booked_wakes,
             Resource::PendingEvents => self.pending_events,
             Resource::WakesPerAdvance => self.wakes_per_advance,
@@ -305,7 +317,7 @@ const GROWS_IN_PLAY: [Resource; 7] = [
 ];
 
 /// Every kind of record a world is made of.
-const RECORDS: [Resource; 15] = [
+const RECORDS: [Resource; 16] = [
     Resource::Definitions,
     Resource::Actors,
     Resource::Places,
@@ -320,6 +332,7 @@ const RECORDS: [Resource; 15] = [
     Resource::Rounds,
     Resource::Hostilities,
     Resource::Sightings,
+    Resource::Contracts,
     Resource::BookedWakes,
 ];
 
@@ -360,6 +373,7 @@ impl World {
             Resource::Sightings => {
                 as_count(self.known.len()).saturating_add(as_count(self.sighted.len()))
             }
+            Resource::Contracts => as_count(self.contracts.len()),
             Resource::BookedWakes => as_count(self.agenda.len()),
             Resource::PendingEvents => as_count(self.outbox.len()),
             Resource::WakesPerAdvance
