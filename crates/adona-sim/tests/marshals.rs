@@ -485,6 +485,7 @@ fn a_marshal_sends_what_it_can_spare_against_an_enemy_it_can_beat() {
             Errand {
                 from: m.fort,
                 to: m.town,
+                back: false,
             }
         )]
         .into()
@@ -603,7 +604,20 @@ fn a_column_looks_before_it_commits_and_what_it_saw_is_news() {
         to: m.fort,
     }));
     assert!(!events.contains(&EventKind::BattleBegun { place: m.town }));
-    assert!(world.marshal_of(m.red).unwrap().columns.is_empty());
+    // It is one of Red's columns until it is home, so that it goes on
+    // being counted among those Red has under arms.
+    assert_eq!(
+        world.marshal_of(m.red).unwrap().columns,
+        [(
+            column,
+            Errand {
+                from: m.town,
+                to: m.fort,
+                back: true,
+            }
+        )]
+        .into()
+    );
     let seen = world.knows(m.red, m.town).unwrap().unwrap();
     assert_eq!((seen.at, seen.watching), (SimTime(DAY + TO_TOWN), false));
     assert_eq!(
@@ -629,6 +643,7 @@ fn a_column_looks_before_it_commits_and_what_it_saw_is_news() {
         Whereabouts::At(m.fort)
     );
     assert!(world.is_holding(column));
+    assert!(world.marshal_of(m.red).unwrap().columns.is_empty());
     assert_eq!(sent(&events), vec![]);
 
     // Green makes Red a present of three more pikes at the fort. Six
@@ -814,6 +829,108 @@ fn what_can_be_spared_goes_first_where_the_actors_own_guard_is_short() {
     assert_eq!(sent(&events), vec![]);
     assert!(world.marshal_of(m.red).unwrap().columns.is_empty());
     assert!(world.is_holding(column));
+}
+
+#[test]
+fn a_garrison_that_cannot_be_fed_falls_back_and_goes_out_again() {
+    // A supply period is a day and a pike eats two loaves in each. The
+    // ford is Red's too, with nothing of Red's there. Red has a hundred
+    // loaves at the fort.
+    let (mut world, m) = march(Making {
+        rules: Rules {
+            supply_every: Some(Span(DAY)),
+            ..fighting()
+        },
+        blues: 0,
+        red_bread: 100,
+        ford_is_reds: true,
+        ..Making::default()
+    });
+    let on_the_shelf = |world: &World| {
+        world
+            .things()
+            .quantity(Holder::Place(m.fort), m.red, m.bread)
+    };
+    let aboard = |world: &World| {
+        world
+            .things()
+            .quantity(Holder::Inside(m.red_pikes[2]), m.red, m.bread)
+    };
+    let mut orders = guard_and_strike(&m);
+    orders.strike = Some(Strike {
+        odds: 100,
+        packs: 3,
+        free_ground: false,
+    });
+    appoint(&mut world, &m, orders);
+
+    // The three the fort can spare go to guard the ford with three
+    // days' bread, which is eighteen loaves.
+    let events = until(&mut world, DAY);
+    let garrison = match sent(&events).as_slice() {
+        [(column, from, to)] if (*from, *to) == (m.fort, m.ford) => *column,
+        other => panic!("expected one column for the ford, got {other:?}"),
+    };
+    assert_eq!((on_the_shelf(&world), aboard(&world)), (82, 18));
+
+    // They eat it on the second, third and fourth days and hold the
+    // ford all the while.
+    until(&mut world, 5 * DAY - 1);
+    assert_eq!(aboard(&world), 0);
+    assert!(world.is_supplied(garrison));
+    assert!(world.is_holding(garrison));
+    assert!(world.marshal_of(m.red).unwrap().columns.is_empty());
+
+    // The fifth day finds them nothing, at a place where Red has
+    // nothing lying. That day's review sends them back to the fort,
+    // where the guard's four loaves a day have left sixty-six.
+    let events = until(&mut world, 5 * DAY);
+    assert!(events.contains(&EventKind::PartyOutOfSupply {
+        party: garrison,
+        commodity: m.bread,
+        wanted: 6,
+        had: 0,
+    }));
+    assert!(events.contains(&EventKind::FellBack {
+        party: garrison,
+        at: m.ford,
+        to: m.fort,
+    }));
+    assert_eq!(sent(&events), vec![]);
+    assert!(!world.is_holding(garrison));
+    assert_eq!(on_the_shelf(&world), 66);
+    // On the road they are still one of Red's columns, and so still
+    // counted among those Red has under arms.
+    assert_eq!(
+        world.marshal_of(m.red).unwrap().columns,
+        [(
+            garrison,
+            Errand {
+                from: m.ford,
+                to: m.fort,
+                back: true,
+            }
+        )]
+        .into()
+    );
+
+    // Back at the fort they are a column no longer. The sixth day feeds
+    // the guard four loaves and them six, and the ford, which has
+    // nobody, is where that day's review sends them: with eighteen
+    // loaves again, which leaves thirty-eight.
+    until(&mut world, 5 * DAY + TO_FORD);
+    assert_eq!(
+        world.party(garrison).unwrap().whereabouts,
+        Whereabouts::At(m.fort)
+    );
+    assert!(world.marshal_of(m.red).unwrap().columns.is_empty());
+    let events = until(&mut world, 6 * DAY);
+    assert!(events.contains(&EventKind::PartyResupplied { party: garrison }));
+    assert_eq!(sent(&events), vec![(garrison, m.fort, m.ford)]);
+    assert_eq!((on_the_shelf(&world), aboard(&world)), (38, 18));
+    until(&mut world, 6 * DAY + TO_FORD);
+    assert!(world.is_holding(garrison));
+    assert_eq!(world.place(m.ford).unwrap().controller, Some(m.red));
 }
 
 #[test]

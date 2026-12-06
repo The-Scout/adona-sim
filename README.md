@@ -232,12 +232,18 @@ not have ordered by hand, and it goes by what the actor knows, not by how
 things are. A column judges the defenders by what was last seen of them,
 and looks again when it arrives: if it finds more than it was sent to
 beat it turns round and comes home, and what it saw is what the actor
-knows from then on. In the shipped scenario each league has an armoury at
-its seat that turns dressed stone into watch companies, and a marshal. Left
-alone, the first watch each league raises goes to guard its own quarry;
-the next ones march on each other's quarries, find them guarded, and come
-back; and inside a hundred days three places have changed hands with
-nobody giving an order.
+knows from then on. A garrison that runs out of supply where nothing of
+its actor's is lying goes back to the nearest of the actor's places that
+can feed it, and the place it left, being short of its guard, is where
+the next party that can be spared is sent, with its own supplies packed.
+In the shipped scenario each league has an armoury at its seat that turns
+dressed stone into watch companies, and a marshal. Left alone, the first
+watch each league raises goes to guard its own quarry; the next ones
+march on each other's quarries, find them guarded, and come back; and
+inside a hundred days three places have changed hands with nobody giving
+an order. By the end of the first year one league is down to a single
+place, and the other two face each other for the nine years after that
+without either thinking it can win anywhere.
 
 Still to move over from the legacy crate: contracts. A marshal is the
 hands and not the head: it carries out standing orders, and nothing yet

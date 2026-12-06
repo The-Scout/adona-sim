@@ -43,6 +43,14 @@
 //!   pack what it was told to does not set out, and nothing leaves a
 //!   place that is being fought over. Once it is holding the actor's
 //!   own ground, the column is that place's guard.
+//! - It **falls back**, with the same leave. A party standing at one of
+//!   the actor's places that is out of supply, where nothing of the
+//!   actor's is lying to feed it, holds nothing by staying. It marches
+//!   to the nearest of the actor's places that can feed it, and the
+//!   place it left is then short of its guard, which is what sends the
+//!   next party that can be spared there with supplies of its own. So
+//!   a garrison nobody carts supplies to is kept up by changing it
+//!   over.
 //!
 //! Whether a column can win is reckoned the way a battle goes: each
 //! side's strength wears down what the other can take, so the side with
@@ -115,8 +123,8 @@ pub struct Marshal {
     pub every: Span,
     pub orders: Orders,
     /// The parties it has sent out, and where each is bound. A party
-    /// stays here until it is lost, stops short, turns back, or is
-    /// holding ground that is the actor's.
+    /// stays here until it is lost, stops short, is holding ground that
+    /// is the actor's, or is back where it was sent back to.
     pub columns: BTreeMap<PartyId, Errand>,
     /// The wake booked for the next review.
     pub wake: WakeKey,
@@ -127,8 +135,13 @@ pub struct Marshal {
 pub struct Errand {
     /// The place it set out from, and goes back to if it turns round.
     pub from: PlaceId,
-    /// The place it was sent to hold.
+    /// The place it was sent to hold, or is going back to.
     pub to: PlaceId,
+    /// True for a party on its way back: one that turned round, or one
+    /// that ran out of supply where it stood. It is sent to hold
+    /// nothing, and is a column only until it gets there.
+    #[serde(default)]
+    pub back: bool,
 }
 
 /// What some parties come to in a fight.
@@ -318,6 +331,12 @@ impl World {
             .get(&owner)
             .and_then(|marshal| marshal.columns.get(&party).copied());
         match errand {
+            Some(errand) if errand.to == place && errand.back => {
+                // Back where it was going: the next review finds it
+                // standing there like any other party.
+                self.column_lost(owner, party);
+                Ok(())
+            }
             Some(errand) if errand.to == place => self.look_and_hold(owner, party, errand),
             _ => Ok(()),
         }
@@ -371,6 +390,7 @@ impl World {
                 .iter()
                 .filter(|(other, bound)| {
                     bound.to == errand.to
+                        && !bound.back
                         && self
                             .parties
                             .get(other)
@@ -389,28 +409,130 @@ impl World {
 
         // Back where it came from, if there is a way it can go. Either
         // way its errand is over.
-        if let Some(marshal) = self.marshals.get_mut(&actor) {
-            marshal.columns.remove(&party);
+        self.column_lost(actor, party);
+        if self.send_back(actor, party, errand.to, errand.from)? {
+            self.emit(EventKind::ColumnTurnedBack {
+                party,
+                at: errand.to,
+                to: errand.from,
+            });
         }
+        Ok(())
+    }
+
+    /// Sets a party marching from the place it stands at to another, as
+    /// one on its way back, if there is a way it can go. It stays one of
+    /// the marshal's columns until it gets there, so that it is still
+    /// counted among those under arms. Returns whether it set out.
+    fn send_back(
+        &mut self,
+        actor: ActorId,
+        party: PartyId,
+        from: PlaceId,
+        to: PlaceId,
+    ) -> Result<bool, SimError> {
         let speeds = self.party_speeds(party)?;
         let longest = usize::try_from(self.limits.journey_steps).unwrap_or(usize::MAX);
-        let back = match self.fastest_way(&speeds, errand.to, errand.from)? {
+        let way = match self.fastest_way(&speeds, from, to)? {
             Some(steps) if !steps.is_empty() && steps.len() <= longest => steps,
-            _ => return Ok(()),
+            _ => return Ok(false),
         };
-        match self.set_out(party, &back) {
-            Ok(()) => {
-                self.emit(EventKind::ColumnTurnedBack {
-                    party,
-                    at: errand.to,
-                    to: errand.from,
-                });
-                Ok(())
-            }
-            // A crew that went home on the way cannot march it back.
-            Err(SimError::Unmanned(_)) => Ok(()),
-            Err(other) => Err(other),
+        match self.set_out(party, &way) {
+            Ok(()) => {}
+            // A crew that went home cannot march it anywhere.
+            Err(SimError::Unmanned(_)) => return Ok(false),
+            Err(other) => return Err(other),
         }
+        if let Some(marshal) = self.marshals.get_mut(&actor) {
+            marshal.columns.insert(
+                party,
+                Errand {
+                    from,
+                    to,
+                    back: true,
+                },
+            );
+        }
+        Ok(true)
+    }
+
+    /// Whether one supply period's worth of what a party uses up is to
+    /// be had at a place: aboard it, or among its owner's goods lying
+    /// there. This is where a supply day would look.
+    fn could_feed(
+        &self,
+        actor: ActorId,
+        place: PlaceId,
+        party: PartyId,
+        needs: &BTreeMap<CommodityId, u64>,
+    ) -> bool {
+        needs.iter().all(|(commodity, wanted)| {
+            let mut found = self
+                .things
+                .quantity(Holder::Place(place), actor, *commodity);
+            for member in self.things.at(Holder::Party(party)) {
+                found = found.saturating_add(self.things.quantity(
+                    Holder::Inside(member.id),
+                    actor,
+                    *commodity,
+                ));
+            }
+            found >= *wanted
+        })
+    }
+
+    /// Sends back to its stores each party the marshal has standing at
+    /// one of the actor's places that is out of supply and cannot be fed
+    /// where it is: to the nearest of the actor's places where a supply
+    /// period's worth for it is lying. A party out of supply holds
+    /// nothing, so nothing is given up by going, and the place it leaves
+    /// is then short of its guard and wanted by whatever can be spared
+    /// elsewhere.
+    fn see_to_falling_back(
+        &mut self,
+        actor: ActorId,
+        place: PlaceId,
+        orders: &Orders,
+        places: &[PlaceId],
+    ) -> Result<(), SimError> {
+        // Collected first because marching them off changes who stands
+        // here.
+        let short: Vec<PartyId> = self
+            .stood_at(actor, place, orders.design)
+            .iter()
+            .map(|stood| stood.party)
+            .filter(|party| !self.is_supplied(*party) && self.must_be_manned(*party).is_ok())
+            .collect();
+        if short.is_empty() {
+            return Ok(());
+        }
+        let here = self.place(place)?.position;
+        for party in short {
+            let needs = self.upkeep_of(party)?;
+            // Stores have come since its last supply day, which the next
+            // one will find.
+            if self.could_feed(actor, place, party, &needs) {
+                continue;
+            }
+            let mut stores: Vec<(u128, PlaceId)> = Vec::new();
+            for other in places {
+                if *other != place && self.could_feed(actor, *other, party, &needs) {
+                    stores.push((apart(here, self.place(*other)?.position), *other));
+                }
+            }
+            stores.sort_unstable();
+            for (_, to) in stores {
+                if self.send_back(actor, party, place, to)? {
+                    self.emit(EventKind::FellBack {
+                        party,
+                        at: place,
+                        to,
+                    });
+                    break;
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Tells a party to hold where it stands, unless it is doing so
@@ -552,11 +674,12 @@ impl World {
                 // Halted on the road, standing somewhere else, or gone.
                 _ => false,
             };
-            if arrived {
+            if arrived && !errand.back {
                 self.look_and_hold(actor, party, errand)?;
             }
-            let settled = self.holding.contains_key(&(errand.to, party))
-                && self.place(errand.to)?.controller == Some(actor);
+            let settled = errand.back
+                || (self.holding.contains_key(&(errand.to, party))
+                    && self.place(errand.to)?.controller == Some(actor));
             if !arrived || settled {
                 if let Some(marshal) = self.marshals.get_mut(&actor) {
                     marshal.columns.remove(&party);
@@ -597,7 +720,14 @@ impl World {
         let spoken_for: BTreeSet<PlaceId> = self
             .marshals
             .get(&actor)
-            .map(|marshal| marshal.columns.values().map(|errand| errand.to).collect())
+            .map(|marshal| {
+                marshal
+                    .columns
+                    .values()
+                    .filter(|errand| !errand.back)
+                    .map(|errand| errand.to)
+                    .collect()
+            })
             .unwrap_or_default();
         let mut targets = Vec::new();
         for (place, known) in self.known_to(actor) {
@@ -834,6 +964,7 @@ impl World {
                     Errand {
                         from: place,
                         to: target,
+                        back: false,
                     },
                 );
             }
@@ -900,6 +1031,11 @@ impl World {
             self.see_to_guard(actor, *place, &orders, &mut room)?;
         }
         if let Some(strike) = orders.strike {
+            // Only a marshal with leave to send parties about sends any
+            // back: it is the same leave that sends another in its place.
+            for place in &places {
+                self.see_to_falling_back(actor, *place, &orders, &places)?;
+            }
             let mut targets: Option<Vec<Target>> = None;
             for place in &places {
                 self.see_to_striking(actor, *place, &orders, strike, &mut targets)?;

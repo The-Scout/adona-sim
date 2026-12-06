@@ -31,15 +31,20 @@ viewer runs on `crates/adona-sim-legacy`.
   that place has been lost in the meantime, and then stands there
   doing nothing. One whose crew goes home unpaid on the road stops
   where it is for good.
-- A marshal does not keep its garrisons supplied. A column packs what
-  its orders say and after that eats what its owner has lying where it
-  stands. Where that is nothing it goes out of supply and holds no
-  ground, though it is still paid and still counted as that place's
-  guard. Somebody has to set up a round, or leave a steward buying
-  there. In the shipped scenario this is where its wars stop: after
-  about half a year one league holds most of the map with a third of
-  its parties out of supply at what they took, and since they still
-  count against the most it may have under arms, it sends no more.
+- A marshal keeps its garrisons supplied only by changing them over. A
+  column packs what its orders say and after that eats what its owner
+  has lying where it stands. Where that is nothing it goes out of
+  supply, holds no ground, and at the next review marches back to the
+  nearest of its actor's places that has a supply period's worth
+  lying; only then is another party sent to the place it left, which
+  stands unguarded in between. Nothing carts supplies out to a
+  garrison unless somebody sets up a round. A marshal with no leave to
+  strike sends nobody back, and its unsupplied garrisons stay put.
+- A marshal never sends anyone just to look. What its actor remembers
+  of an enemy's place is what one of its parties last saw there, however
+  long ago, so a place that has been stripped since is never tried
+  again. In the shipped scenario this, and every league having the
+  same one kind of unit, is why the war stops moving after a year.
 - A marshal packs a column's supplies from whatever its actor has
   lying at the place, without leaving any for the guard that stays.
 - Two actors with the same orders and the same news make the same

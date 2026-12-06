@@ -263,6 +263,14 @@ pub enum EventKind {
         at: PlaceId,
         to: PlaceId,
     },
+    /// A party a marshal had standing at `at`, one of its actor's
+    /// places, was out of supply with nothing there to feed it, and set
+    /// off for the actor's stores at `to`.
+    FellBack {
+        party: PartyId,
+        at: PlaceId,
+        to: PlaceId,
+    },
     /// Two actors who were at war are at peace: `by` was the last of them
     /// to stop being hostile.
     PeaceMade {
