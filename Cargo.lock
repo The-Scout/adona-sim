@@ -105,6 +105,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "adona-headless"
+version = "0.1.0"
+dependencies = [
+ "adona-guard",
+ "adona-sim",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "adona-sim"
 version = "0.2.0"
 dependencies = [

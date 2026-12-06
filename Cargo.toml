@@ -4,6 +4,7 @@ members = [
     "crates/adona-sim",
     "crates/adona-sim-legacy",
     "crates/adona-guard",
+    "crates/adona-headless",
     "crates/adona-game",
 ]
 

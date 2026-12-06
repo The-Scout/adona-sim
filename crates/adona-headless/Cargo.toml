@@ -1,0 +1,12 @@
+[package]
+name = "adona-headless"
+description = "Runs a scenario with no window: reads it, lets time pass and prints what happened. Guards the machine it runs on and writes nothing to disk."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+adona-sim = { path = "../adona-sim" }
+adona-guard = { path = "../adona-guard" }
+serde = { workspace = true }
+serde_json = { workspace = true }

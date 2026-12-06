@@ -4,7 +4,7 @@
 //! transfer from another account. Wages, taxes, purchases and upkeep are all
 //! transfers, so every unit an actor spends is a unit someone else receives.
 //!
-//! New money enters only through [`Ledger::issue`], which records the total
+//! New money enters only through `Ledger::issue`, which records the total
 //! ever issued per currency. The books therefore always balance: the sum of
 //! every account in a currency equals what was issued in it. Nothing can
 //! mint by accident, and a treasury that grows did so at somebody's expense.

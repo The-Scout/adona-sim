@@ -11,16 +11,27 @@ remote exists.
 what is done). Until war lands there, the viewer and the demo run on
 `crates/adona-sim-legacy`.
 
-- Nothing in the new core decides what an actor does yet. Markets match
-  whatever is offered and bid, and the people of a place shop by a rule
-  given as data, but what a firm asks, what it bids for supplies and when
-  it stops making more is for the host to say until faction
-  decision-making lands. The ten-year test (`tests/circulation.rs`) runs
-  its town on three plain rules written in the test.
+- Nothing in the new core decides what an actor wants yet. A steward
+  carries out standing instructions (sell what is bid for, keep supplies
+  on order, make to stock), but the instructions are fixed when they are
+  given: nobody builds new works, changes what is made, sets out to take
+  ground or answers an attack until faction decision-making lands.
+- Stewards only sell to bids already standing and only bid with a share of
+  the treasury, so prices are set by what buyers can afford and never by
+  what a seller asks. That keeps money going round, and it means a seller
+  never holds out for a better price than its floor.
+- Nothing carries goods between places unless somebody orders it by hand.
+  Every town in the shipped scenario feeds and clothes itself, and its
+  quarries cut stone that nobody comes for. Hauling on standing
+  instructions comes with war and supply.
 - A job that runs short of something ends and says what was missing. It
   does not wait and try again by itself; that is on purpose (an idle
-  factory should cost nothing), but it means something has to give the
-  order again.
+  factory should cost nothing). A steward with a duty to keep the works
+  going gives the order again at its next review.
+- A generated map is flat ground: sites and routes, with no terrain,
+  rivers or coast, and a route's length is the straight distance times a
+  factor from the scenario. A realm's ground is whatever lies nearest its
+  seat along the routes.
 - An order stands until it is met or withdrawn. There is no expiry, and
   nothing yet stops an actor dealing at a place it has no way to reach or
   no right to trade in; that waits on what actors know and how they stand

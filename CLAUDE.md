@@ -29,9 +29,19 @@ that builds a whole tiered chain from one spec and returns its ids),
 `things.rs` (an index built so nothing rescans the world), `ledger.rs`
 (checked arithmetic, validate before writing), `industry.rs` (a process
 that plans a whole step, refuses it if anything is missing, and only then
-changes the world, with one wake booked and no polling) and `market.rs`
+changes the world, with one wake booked and no polling), `market.rs`
 (whatever backs a promise is set aside when the promise is made, so
-keeping it later cannot fail).
+keeping it later cannot fail), `stewards.rs` (automation that acts only
+through the mechanics a command would use, so it can do nothing its actor
+could not), `layout.rs` (a generator that is a pure function of the dice
+and a spec, and returns a plan for the caller to build from) and
+`scenario.rs` (content named by key in data, with every unknown name
+reported along with where it was written).
+
+A host that runs the new core follows `crates/adona-headless`: it uses
+`crates/adona-guard`, caps how long a run may be, keeps no history in
+memory and writes nothing to disk. Scenario files live in `scenarios/`;
+setting-specific content goes there as data and never into the core.
 
 ## Build everything modular, generic, and expandable
 

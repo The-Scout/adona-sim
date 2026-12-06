@@ -42,6 +42,13 @@ in the workspace while that happens:
   whatever program runs a simulation: it watches how much memory the
   program is using and how much the computer has left, and budgets real
   time, so a host can stop before the machine suffers.
+- **[`crates/adona-headless`](crates/adona-headless)** — runs a scenario
+  file with no window and prints a report of what happened. It uses the
+  guard, caps how long a run may be, keeps no history in memory and writes
+  nothing to disk.
+- **[`scenarios/`](scenarios)** — scenario files. `three_leagues.json` is a
+  small made-up one that shows the format: three leagues on a generated
+  map, each with towns that feed and clothe themselves.
 - **[`crates/adona-game`](crates/adona-game)** — a small Bevy app that
   renders a strategic observer view over the (for now, legacy) simulation:
   a map of sites, convoys, and formations, plus panels for treasuries,
@@ -80,9 +87,26 @@ A ten-year run of one town keeps every coin accounted for, turns the whole
 money supply over about eighteen times a year, and leaves nobody with a
 treasury that keeps growing.
 
-Still to move over from the legacy crate, roughly in this order: a
-generated map, war, what each actor knows, faction decision-making, and
-contracts. Until then, the legacy crate is the one with a war in it.
+Standing instructions are in. An actor can leave a steward at a place with
+a short list of duties: sell what is bid for, keep supplies on order with a
+share of the treasury behind the bid, and run works until enough is in
+stock. A steward can do nothing its actor could not order by hand at that
+moment, so it is a convenience and never a way round a rule. The same
+ten-year town runs on standing instructions alone, after three commands.
+
+So is a starting world as data. A scenario file names everything by key:
+goods, designs, recipes, ways of living, actors, and kinds of site (who
+lives there, what is in the ground, what works stand there and what their
+owners have told their stewards). Places can be put down by hand, or the
+scenario can ask for a map to be laid out from its seed: sites scattered a
+set distance apart, joined by routes that never cross, and shared out among
+realms that each get a seat and the ground near it, with what lies beyond
+everyone's reach left unclaimed.
+
+Still to move over from the legacy crate, roughly in this order: war, what
+each actor knows, faction decision-making, and contracts. Until then, the
+legacy crate is the one with a war in it, and goods in the new one only
+move between places when somebody orders it by hand.
 
 ## Safety limits
 
@@ -94,6 +118,11 @@ limit it reached, and leaves the world as it stood.
   snapshot may be. The defaults keep a completely full world to roughly
   two gigabytes of memory. Limits never change what happens in a run, only
   whether it goes on, so they are not part of a save.
+- **In the headless runner**, a run is refused if it asks for more days
+  than its limit, and ends early if it takes too much real time, if the
+  program's memory or the computer's free memory passes the guard's
+  limits, or if the world reaches one of its own. The limits are data: see
+  `adona-headless --help`.
 - **In the viewer**, stepping stops at a last day, at a record count, when
   the viewer's own memory passes a cap, or when the computer as a whole is
   running short of free memory. Long requests are stepped a short burst at
@@ -108,6 +137,8 @@ number there and run again; nothing needs recompiling.
 ```
 cargo test --workspace                          # run the full test suite
 cargo run --example haul -p adona-sim           # new core: a quarry, its paid hands, a haulier and a town market
+cargo run -p adona-headless -- scenarios/three_leagues.json --days 720
+                                                # new core: a scenario file run for two years, with reports
 cargo run --example demo -p adona-sim-legacy    # headless day-by-day narration (legacy)
 cargo run -p adona-game                         # the Bevy strategic observer GUI (legacy)
 ```
