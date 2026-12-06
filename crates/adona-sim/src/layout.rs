@@ -428,8 +428,16 @@ impl Layout {
     /// those if several are equally near. Lets a scenario say "the seat in
     /// the north-west" without knowing where the dice put the sites.
     pub fn nearest(&self, to: Position) -> Option<usize> {
+        self.nearest_free(to, &BTreeSet::new())
+    }
+
+    /// As [`Layout::nearest`], passing over the sites in `taken`.
+    pub fn nearest_free(&self, to: Position, taken: &BTreeSet<usize>) -> Option<usize> {
         let mut best: Option<(u128, usize)> = None;
         for (site, position) in self.sites.iter().enumerate() {
+            if taken.contains(&site) {
+                continue;
+            }
             let dx = u128::from(position.x.abs_diff(to.x));
             let dy = u128::from(position.y.abs_diff(to.y));
             // A point far off the map could overflow the squares, so it

@@ -1,0 +1,244 @@
+{
+  "seed": 2026,
+  "calendar": { "seconds_per_day": 86400, "days_per_year": 360 },
+  "currencies": ["coin"],
+  "modes": [{ "key": "road", "name": "Road" }],
+  "methods": [
+    { "key": "reaping", "name": "Reaping" },
+    { "key": "pulling", "name": "Pulling flax" },
+    { "key": "baking", "name": "Baking" },
+    { "key": "weaving", "name": "Weaving" },
+    { "key": "quarrying", "name": "Quarrying" }
+  ],
+  "commodities": [
+    { "key": "wheat", "name": "Wheat", "unit": "kg", "unit_mass": 1000 },
+    { "key": "flax", "name": "Flax", "unit": "kg", "unit_mass": 1000 },
+    { "key": "bread", "name": "Bread", "unit": "kg", "unit_mass": 1000 },
+    { "key": "cloth", "name": "Cloth", "unit": "kg", "unit_mass": 1000 }
+  ],
+  "chains": [
+    {
+      "key": "stone",
+      "name": "Stone",
+      "unit": "kg",
+      "unit_mass": 1000,
+      "tiers": [
+        { "name": "Rough", "method": "quarrying", "uses": 500, "makes": 500, "takes": 86400, "workers": 20 },
+        { "name": "Dressed", "method": "quarrying", "uses": 500, "makes": 400, "takes": 86400, "workers": 20 }
+      ]
+    }
+  ],
+  "designs": [
+    { "key": "saw", "name": "Stone saw", "mass": 200000, "capacity": { "quarrying": 1 } },
+    { "key": "wheatland", "name": "Wheat fields", "mass": 1000000, "capacity": { "reaping": 1 } },
+    { "key": "flaxland", "name": "Flax fields", "mass": 1000000, "capacity": { "pulling": 1 } },
+    { "key": "bakery", "name": "Bakery", "mass": 1000000, "capacity": { "baking": 1 } },
+    { "key": "loom", "name": "Loom house", "mass": 1000000, "capacity": { "weaving": 1 } },
+    {
+      "key": "quarry",
+      "name": "Quarry face",
+      "mass": 1000000,
+      "slots": [{ "key": "saw", "accepts": ["saw"] }],
+      "capacity": { "quarrying": 1 }
+    },
+    { "key": "cart", "name": "Cart", "mass": 300000, "carries": 1000000, "speeds": { "road": 2000 } }
+  ],
+  "recipes": [
+    {
+      "key": "reap",
+      "name": "Reap wheat",
+      "method": "reaping",
+      "inputs": [{ "from": "ground", "commodity": "wheat", "quantity": 300 }],
+      "outputs": [{ "as": "goods", "commodity": "wheat", "quantity": 300 }],
+      "grade": { "Fixed": 1 },
+      "takes": 86400,
+      "workers": 90
+    },
+    {
+      "key": "pull",
+      "name": "Pull flax",
+      "method": "pulling",
+      "inputs": [{ "from": "ground", "commodity": "flax", "quantity": 40 }],
+      "outputs": [{ "as": "goods", "commodity": "flax", "quantity": 40 }],
+      "grade": { "Fixed": 1 },
+      "takes": 86400,
+      "workers": 30
+    },
+    {
+      "key": "bake",
+      "name": "Bake bread",
+      "method": "baking",
+      "inputs": [{ "from": "goods", "commodity": "wheat", "quantity": 300 }],
+      "outputs": [{ "as": "goods", "commodity": "bread", "quantity": 270 }],
+      "grade": { "Fixed": 1 },
+      "takes": 86400,
+      "workers": 160
+    },
+    {
+      "key": "weave",
+      "name": "Weave cloth",
+      "method": "weaving",
+      "inputs": [{ "from": "goods", "commodity": "flax", "quantity": 40 }],
+      "outputs": [{ "as": "goods", "commodity": "cloth", "quantity": 36 }],
+      "grade": { "Fixed": 1 },
+      "takes": 86400,
+      "workers": 80
+    }
+  ],
+  "livings": [
+    {
+      "key": "town",
+      "name": "Town living",
+      "needs": [
+        { "commodity": "bread", "per_thousand": 400, "weight": 2 },
+        { "commodity": "cloth", "per_thousand": 50, "weight": 1 }
+      ],
+      "every": 86400,
+      "spends": 5000
+    }
+  ],
+  "actors": [
+    { "key": "north", "name": "Northern League", "currency": "coin", "funds": 600000, "tags": ["league"] },
+    { "key": "east", "name": "Eastern League", "currency": "coin", "funds": 600000, "tags": ["league"] },
+    { "key": "west", "name": "Western League", "currency": "coin", "funds": 600000, "tags": ["league"] }
+  ],
+  "kinds": [
+    {
+      "key": "town",
+      "name": "Town",
+      "tags": ["town"],
+      "taxes": { "on_sales": 1000, "on_wages": 500 },
+      "people": {
+        "workers": { "min": 560, "max": 640 },
+        "wage": 60,
+        "living": "town",
+        "funds": { "min": 25000, "max": 35000 }
+      },
+      "firms": [
+        { "role": "bakers", "name": "Bakers of {place}", "funds": 200000 },
+        { "role": "weavers", "name": "Weavers of {place}", "funds": 100000 }
+      ],
+      "ground": [
+        { "commodity": "wheat", "grade": 1, "quantity": 4000000 },
+        { "commodity": "flax", "grade": 1, "quantity": 4000000 }
+      ],
+      "works": [
+        { "key": "fields", "owner": "@controller", "design": "wheatland" },
+        { "key": "flax", "owner": "@controller", "design": "flaxland" },
+        { "key": "bakery", "owner": "@bakers", "design": "bakery" },
+        { "key": "loom", "owner": "@weavers", "design": "loom" }
+      ],
+      "stewards": [
+        {
+          "actor": "@controller",
+          "every": 86400,
+          "duties": [
+            { "duty": "sell", "commodity": "wheat", "floor": 1 },
+            { "duty": "sell", "commodity": "flax", "floor": 1 },
+            { "duty": "make", "works": "fields", "recipe": "reap", "upto": 1500, "from": 600 },
+            { "duty": "make", "works": "flax", "recipe": "pull", "upto": 200, "from": 80 }
+          ]
+        },
+        {
+          "actor": "@bakers",
+          "every": 86400,
+          "duties": [
+            { "duty": "sell", "commodity": "bread", "floor": 1 },
+            { "duty": "buy", "commodity": "wheat", "upto": 600, "spends": 500 },
+            { "duty": "make", "works": "bakery", "recipe": "bake", "upto": 1350, "from": 540 }
+          ]
+        },
+        {
+          "actor": "@weavers",
+          "every": 86400,
+          "duties": [
+            { "duty": "sell", "commodity": "cloth", "floor": 1 },
+            { "duty": "buy", "commodity": "flax", "upto": 80, "spends": 500 },
+            { "duty": "make", "works": "loom", "recipe": "weave", "upto": 180, "from": 72 }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "quarry",
+      "name": "Quarry",
+      "tags": ["quarry"],
+      "people": { "workers": 60, "wage": 50 },
+      "ground": [{ "commodity": "stone.0", "grade": 2, "quantity": { "min": 200000, "max": 900000 } }],
+      "works": [
+        {
+          "key": "face",
+          "owner": "@controller",
+          "design": "quarry",
+          "parts": [{ "slot": 0, "design": "saw" }]
+        }
+      ],
+      "stewards": [
+        {
+          "actor": "@controller",
+          "every": 86400,
+          "duties": [
+            { "duty": "make", "works": "face", "recipe": "stone.0.make", "upto": 3000, "from": 1000 },
+            { "duty": "make", "works": "face", "recipe": "stone.1.make", "upto": 2000, "from": 800 }
+          ]
+        }
+      ]
+    },
+    { "key": "post", "name": "Post", "tags": ["post"] },
+    {
+      "key": "ruin",
+      "name": "Ruin",
+      "tags": ["ruin"],
+      "ground": [{ "commodity": "stone.0", "grade": 3, "quantity": { "min": 50000, "max": 400000 } }]
+    },
+    { "key": "waste", "name": "Waste" }
+  ],
+  "places": [
+    { "key": "crossing", "name": "The Crossing", "position": { "x": 200000, "y": 150000 }, "kind": "post" }
+  ],
+  "map": {
+    "layout": {
+      "sites": 40,
+      "width": 400000,
+      "height": 300000,
+      "spacing": 25000,
+      "loops": 4000,
+      "tries": 64
+    },
+    "ways": [{ "mode": "road", "stretch": 12000 }],
+    "realms": [
+      {
+        "actor": "north",
+        "anchor": { "x": 5000, "y": 1000 },
+        "reach": 110000,
+        "most": 6,
+        "seat": "town",
+        "first": ["quarry"],
+        "rest": [{ "kind": "town", "weight": 1 }, { "kind": "post", "weight": 2 }],
+        "names": ["Northgate", "Greyface"]
+      },
+      {
+        "actor": "east",
+        "reach": 110000,
+        "most": 6,
+        "seat": "town",
+        "first": ["quarry"],
+        "rest": [{ "kind": "town", "weight": 1 }, { "kind": "post", "weight": 2 }],
+        "names": ["Eastmere"]
+      },
+      {
+        "actor": "west",
+        "reach": 110000,
+        "most": 6,
+        "seat": "town",
+        "first": ["quarry"],
+        "rest": [{ "kind": "town", "weight": 1 }, { "kind": "post", "weight": 2 }],
+        "names": ["Westfold"]
+      }
+    ],
+    "wilds": [{ "kind": "ruin", "weight": 1 }, { "kind": "waste", "weight": 3 }]
+  },
+  "routes": [
+    { "key": "crossing.spur", "a": "crossing", "b": "site.0", "mode": "road", "length": 150000 }
+  ]
+}
