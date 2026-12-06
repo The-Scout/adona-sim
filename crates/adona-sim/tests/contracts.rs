@@ -631,6 +631,7 @@ fn even_fighting() -> Rules {
             every: Span(DAY),
             home_edge: Share(0),
             crew_lost: Share(0),
+            dice: None,
         }),
         ..Rules::default()
     }

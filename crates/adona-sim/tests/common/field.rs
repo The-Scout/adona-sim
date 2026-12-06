@@ -53,13 +53,20 @@ pub fn at_war() -> Rules {
             every: Span(DAY),
             home_edge: Share(5_000),
             crew_lost: Share(2_500),
+            dice: None,
         }),
         ..Rules::default()
     }
 }
 
 pub fn field_with(rules: Rules) -> (World, Field) {
-    let mut b = WorldBuilder::new(7, Calendar::new(DAY, YEAR_DAYS).unwrap());
+    field_seeded(rules, 7)
+}
+
+/// The same field with the world's dice seeded as asked, for tests of
+/// what is left to chance.
+pub fn field_seeded(rules: Rules, seed: u64) -> (World, Field) {
+    let mut b = WorldBuilder::new(seed, Calendar::new(DAY, YEAR_DAYS).unwrap());
     b.rules(rules).unwrap();
     let coin = b.currency("coin").unwrap();
     let road = b

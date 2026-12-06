@@ -96,6 +96,7 @@ pub fn fighting() -> Rules {
             every: Span(DAY),
             home_edge: Share(5_000),
             crew_lost: Share(2_500),
+            dice: None,
         }),
         ..Rules::default()
     }

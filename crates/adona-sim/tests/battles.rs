@@ -8,7 +8,7 @@ use adona_sim::battles::{Member, Side};
 use adona_sim::events::{Ending, EventKind};
 use adona_sim::ids::*;
 use adona_sim::ledger::Share;
-use adona_sim::rules::{Fighting, Rules};
+use adona_sim::rules::{Fighting, Rules, Throw};
 use adona_sim::storage::{Input, MemoryStore, Session, SessionError};
 use adona_sim::things::Holder;
 use adona_sim::time::{Calendar, SimTime, Span};
@@ -506,6 +506,7 @@ fn rules_no_world_could_run_by_are_refused() {
         every: Span(DAY),
         home_edge: Share(0),
         crew_lost: Share(0),
+        dice: None,
     };
     let no_time = SimError::InvalidDefinition("a rule's period must be a positive time");
     let too_much = SimError::InvalidDefinition("a share cannot be more than the whole");
@@ -535,6 +536,7 @@ fn rules_no_world_could_run_by_are_refused() {
         },
         Fighting {
             crew_lost: Share(10_001),
+            dice: None,
             ..fighting
         },
     ] {
@@ -957,4 +959,161 @@ fn a_battle_that_was_played_replays_exactly() {
     session.rule(Ruling::HandBack { place: f.hill }).unwrap();
     session.advance(SimTime(5 * DAY)).unwrap();
     assert_eq!(session.world().digest().unwrap(), digest_end);
+}
+
+/// A round a day decided by dice: two for whoever is on ground that is
+/// not its own, three for whoever controls the place, six faces, the
+/// best two counted.
+fn by_dice() -> Rules {
+    Rules {
+        claim_after: Some(Span(3 * DAY)),
+        fighting: Some(Fighting {
+            every: Span(DAY),
+            home_edge: Share(0),
+            crew_lost: Share(0),
+            dice: Some(Throw {
+                sides: 6,
+                attacker: 2,
+                defender: 3,
+                keep: 2,
+            }),
+        }),
+        ..Rules::default()
+    }
+}
+
+/// Who threw what at the keep, as (actor, count, beaten).
+fn thrown(events: &[EventKind]) -> Vec<(ActorId, u64, bool)> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            EventKind::BattleThrown {
+                actor,
+                count,
+                beaten,
+                ..
+            } => Some((*actor, *count, *beaten)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_battle_decided_by_dice_is_over_in_one_throw_and_the_loser_is_gone() {
+    // The same fight on many worlds that differ only in their seed.
+    let (mut attacker_won, mut defender_won, mut level) = (0, 0, 0);
+    for seed in 1..=200u64 {
+        let (mut world, f) = common::field::field_seeded(by_dice(), seed);
+        // Blue holds its keep with one spear. Red, its enemy, holds it
+        // with a ram and a spear, which by strength would win easily.
+        let blues = hold(&mut world, f.blue, &[f.blue_second]);
+        let reds = hold(&mut world, f.red, &[f.red_second_ram, f.red_second]);
+        let events = until(&mut world, DAY);
+
+        // Each threw once: Red two dice, Blue the best two of three.
+        let throws = thrown(&events);
+        let (red, blue) = match throws.as_slice() {
+            [(red, mine, lost), (blue, theirs, other)] if (*red, *blue) == (f.red, f.blue) => {
+                ((*mine, *lost), (*theirs, *other))
+            }
+            other => panic!("expected Red and Blue to throw once each, got {other:?}"),
+        };
+        assert!((2..=12).contains(&red.0) && (2..=12).contains(&blue.0));
+        // The higher count wins, and level goes to whoever's ground it
+        // is. Whoever is beaten loses everything it had there, whatever
+        // its strength, and the battle is over.
+        let red_wins = red.0 > blue.0;
+        assert_eq!((red.1, blue.1), (!red_wins, red_wins), "seed {seed}");
+        assert!(events.contains(&EventKind::BattleEnded { place: f.keep }));
+        assert_eq!(world.party(reds).is_ok(), red_wins);
+        assert_eq!(world.party(blues).is_ok(), !red_wins);
+        assert_eq!(world.things().get(f.red_second_ram).is_ok(), red_wins);
+        assert_eq!(world.things().get(f.blue_second).is_ok(), !red_wins);
+        // Nothing the winner has is so much as scratched.
+        assert_eq!(world.harm_of(f.red_second_ram), 0);
+        assert_eq!(world.harm_of(f.blue_second), 0);
+        match red.0.cmp(&blue.0) {
+            std::cmp::Ordering::Greater => attacker_won += 1,
+            std::cmp::Ordering::Less => defender_won += 1,
+            std::cmp::Ordering::Equal => level += 1,
+        }
+
+        // The same world throws the same again.
+        let (mut again, _) = common::field::field_seeded(by_dice(), seed);
+        hold(&mut again, f.blue, &[f.blue_second]);
+        hold(&mut again, f.red, &[f.red_second_ram, f.red_second]);
+        assert_eq!(thrown(&until(&mut again, DAY)), throws);
+    }
+    // Two dice against the best two of three wins a little over a
+    // quarter of the time and draws about one time in ten.
+    assert_eq!(attacker_won + defender_won + level, 200);
+    assert!((35..=75).contains(&attacker_won), "{attacker_won}");
+    assert!((8..=35).contains(&level), "{level}");
+}
+
+#[test]
+fn on_ground_that_is_neither_sides_a_level_throw_decides_nothing() {
+    let mut drawn = 0;
+    for seed in 1..=60u64 {
+        let (mut world, f) = common::field::field_seeded(by_dice(), seed);
+        // The hill is Green's, who is not there. Red and Blue both hold
+        // it, and both throw as attackers: two dice each.
+        let greens = hold(&mut world, f.green, &[f.green_spear]);
+        order(&mut world, f.green, Action::StandDown { party: greens });
+        let reds = hold(&mut world, f.red, &[f.red_spear]);
+        let blues = hold(&mut world, f.blue, &[f.blue_spear]);
+        let events = until(&mut world, DAY);
+        let throws = thrown(&events);
+        assert_eq!(throws.len(), 2);
+        if throws[0].1 != throws[1].1 {
+            continue;
+        }
+        // Level: nobody is beaten, both stand, and they throw again a
+        // day later.
+        drawn += 1;
+        assert!(throws.iter().all(|(_, _, beaten)| !beaten));
+        assert!(world.party(reds).is_ok() && world.party(blues).is_ok());
+        assert!(world.battle_at(f.hill).is_some());
+        assert_eq!(thrown(&until(&mut world, 2 * DAY)).len(), 2);
+    }
+    assert!(drawn > 0);
+}
+
+#[test]
+fn a_throw_with_nothing_to_throw_is_refused() {
+    let refused = |throw: Throw| {
+        let mut rules = by_dice();
+        rules.fighting = rules.fighting.map(|fighting| Fighting {
+            dice: Some(throw),
+            ..fighting
+        });
+        let mut b = WorldBuilder::new(7, Calendar::new(DAY, YEAR_DAYS).unwrap());
+        b.rules(rules).unwrap_err()
+    };
+    let good = Throw {
+        sides: 6,
+        attacker: 2,
+        defender: 3,
+        keep: 2,
+    };
+    for throw in [
+        Throw { sides: 0, ..good },
+        Throw {
+            attacker: 0,
+            ..good
+        },
+        Throw {
+            defender: 0,
+            ..good
+        },
+        Throw { keep: 0, ..good },
+    ] {
+        assert_eq!(
+            refused(throw),
+            SimError::InvalidDefinition(
+                "a throw needs dice with faces, at least one for each side, and at least one \
+                 counted"
+            )
+        );
+    }
 }

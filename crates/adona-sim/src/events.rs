@@ -367,6 +367,15 @@ pub enum EventKind {
     BattleBegun {
         place: PlaceId,
     },
+    /// An actor threw for a round of a battle decided by dice. `count` is
+    /// what its highest dice came to, and `beaten` whether an enemy
+    /// there did better: if so everything it had holding the place fell.
+    BattleThrown {
+        place: PlaceId,
+        actor: ActorId,
+        count: u64,
+        beaten: bool,
+    },
     /// Nobody is left at a place to fight anybody else there.
     BattleEnded {
         place: PlaceId,

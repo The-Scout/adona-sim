@@ -57,6 +57,29 @@ pub struct Fighting {
     /// The rest go home.
     #[serde(default)]
     pub crew_lost: Share,
+    /// If set, a round is decided by a throw of dice and not by what
+    /// each side's strength comes to: whoever is beaten loses all it has
+    /// holding there at once, and `home_edge` plays no part.
+    #[serde(default)]
+    pub dice: Option<Throw>,
+}
+
+/// How a round of a battle is decided by dice. Each actor with an enemy
+/// at the place throws, and counts the highest few of what it threw.
+/// Between two enemies the lower count is beaten. Level, whichever of
+/// the two controls the place wins, and if neither does nobody is beaten
+/// and they throw again next round.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Throw {
+    /// How many faces a die has, numbered from one.
+    pub sides: u8,
+    /// How many dice an actor throws on ground it does not control.
+    pub attacker: u8,
+    /// How many dice whoever controls the ground throws.
+    pub defender: u8,
+    /// How many of its dice, the highest, each actor counts.
+    pub keep: u8,
 }
 
 impl Rules {
@@ -78,6 +101,15 @@ impl Rules {
             if !fighting.home_edge.is_valid() || !fighting.crew_lost.is_valid() {
                 return Err(SimError::InvalidDefinition(
                     "a share cannot be more than the whole",
+                ));
+            }
+            let empty = |throw: Throw| {
+                throw.sides == 0 || throw.attacker == 0 || throw.defender == 0 || throw.keep == 0
+            };
+            if fighting.dice.is_some_and(empty) {
+                return Err(SimError::InvalidDefinition(
+                    "a throw needs dice with faces, at least one for each side, and at least \
+                     one counted",
                 ));
             }
         }

@@ -43,7 +43,7 @@ use crate::check::{Rule, Violation};
 use crate::events::{Ending, EventKind};
 use crate::ids::*;
 use crate::parties::Whereabouts;
-use crate::rules::Fighting;
+use crate::rules::{Fighting, Throw};
 use crate::things::{Body, Holder};
 use crate::time::SimTime;
 use crate::world::{Wake, World};
@@ -230,7 +230,27 @@ impl World {
 
         // Everything is measured before anything is hit, so the round is
         // the same whichever side is looked at first.
-        let mut sides = self.sides_at(place)?;
+        let sides = self.sides_at(place)?;
+        let blows = match fighting.dice {
+            Some(throw) => self.blows_by_dice(place, &sides, throw)?,
+            None => self.blows_by_strength(sides)?,
+        };
+        self.land(place, &blows, fighting)?;
+
+        // If that did not end the battle, on to the next round.
+        if self.battles.get(&place).and_then(|battle| battle.wake) == Some(key) {
+            let wake = self.book(fighting.every, Wake::Battle(place))?;
+            if let Some(battle) = self.battles.get_mut(&place) {
+                battle.wake = Some(wake);
+            }
+        }
+        Ok(())
+    }
+
+    /// The blows of a round fought by strength: each side does its
+    /// strength in harm, shared among its enemies there, and what a side
+    /// has coming falls on its members one at a time.
+    fn blows_by_strength(&self, mut sides: BTreeMap<ActorId, Side>) -> Result<Vec<Blow>, SimError> {
         let mut coming: BTreeMap<ActorId, u64> = BTreeMap::new();
         for (actor, side) in &sides {
             let enemies: Vec<ActorId> = sides
@@ -283,16 +303,83 @@ impl World {
                 });
             }
         }
-        self.land(place, &blows, fighting)?;
+        Ok(blows)
+    }
 
-        // If that did not end the battle, on to the next round.
-        if self.battles.get(&place).and_then(|battle| battle.wake) == Some(key) {
-            let wake = self.book(fighting.every, Wake::Battle(place))?;
-            if let Some(battle) = self.battles.get_mut(&place) {
-                battle.wake = Some(wake);
+    /// The blows of a round decided by dice (see [`Throw`]). Every actor
+    /// with an enemy at the place throws, whoever controls it as the
+    /// defender and anyone else as an attacker. All of them throw before
+    /// anyone is judged, so the round is the same whichever is looked at
+    /// first, and whoever is beaten by any enemy loses everything it has
+    /// holding there. The dice are the world's own, asked by place,
+    /// actor, moment and die, so the same history throws the same again.
+    fn blows_by_dice(
+        &mut self,
+        place: PlaceId,
+        sides: &BTreeMap<ActorId, Side>,
+        throw: Throw,
+    ) -> Result<Vec<Blow>, SimError> {
+        let controller = self.place(place)?.controller;
+        let mut counts: BTreeMap<ActorId, u64> = BTreeMap::new();
+        for actor in sides.keys() {
+            if !sides.keys().any(|other| self.at_war(*actor, *other)) {
+                continue;
+            }
+            let dice = if controller == Some(*actor) {
+                throw.defender
+            } else {
+                throw.attacker
+            };
+            let mut faces: Vec<u64> = (0..dice)
+                .map(|die| {
+                    let asked = [place.0, actor.0, self.now.0, u64::from(die)];
+                    // A face is at most 255, so adding one cannot wrap.
+                    self.dice.below("battle", &asked, u64::from(throw.sides)) + 1
+                })
+                .collect();
+            faces.sort_unstable_by(|one, other| other.cmp(one));
+            // At most 255 faces of at most 255 each.
+            let count: u64 = faces.iter().take(usize::from(throw.keep)).sum();
+            counts.insert(*actor, count);
+        }
+        let mut beaten: BTreeSet<ActorId> = BTreeSet::new();
+        for (one, mine) in &counts {
+            for (other, theirs) in counts.range(..*one) {
+                if !self.at_war(*one, *other) {
+                    continue;
+                }
+                match mine.cmp(theirs) {
+                    std::cmp::Ordering::Less => beaten.insert(*one),
+                    std::cmp::Ordering::Greater => beaten.insert(*other),
+                    // Level goes to whoever's ground it is, and to
+                    // nobody where it is neither's.
+                    std::cmp::Ordering::Equal if controller == Some(*one) => beaten.insert(*other),
+                    std::cmp::Ordering::Equal if controller == Some(*other) => beaten.insert(*one),
+                    std::cmp::Ordering::Equal => false,
+                };
             }
         }
-        Ok(())
+        let mut blows: Vec<Blow> = Vec::new();
+        for (actor, count) in counts {
+            let lost = beaten.contains(&actor);
+            self.emit(EventKind::BattleThrown {
+                place,
+                actor,
+                count,
+                beaten: lost,
+            });
+            if !lost {
+                continue;
+            }
+            for member in sides.get(&actor).into_iter().flat_map(|side| &side.members) {
+                blows.push(Blow {
+                    thing: member.thing,
+                    party: member.party,
+                    harm: member.left,
+                });
+            }
+        }
+        Ok(blows)
     }
 
     /// Harm lands on members of parties holding `place`, in the order
