@@ -256,13 +256,21 @@ fn ground_that_is_nobodys_goes_to_the_first_to_hold_it() {
     until(&mut world, left + CLAIM - 1);
     assert_eq!(controller(&world, port), Some(north));
     let events = until(&mut world, left + CLAIM);
+    // North went on knowing its own port after its party left. Losing
+    // the port is the last it sees of it.
     assert_eq!(
         events,
-        vec![EventKind::PlaceTaken {
-            place: port,
-            from: Some(north),
-            by: east
-        }]
+        vec![
+            EventKind::PlaceTaken {
+                place: port,
+                from: Some(north),
+                by: east
+            },
+            EventKind::LostSight {
+                actor: north,
+                place: port
+            },
+        ]
     );
     assert_eq!(controller(&world, port), Some(east));
     assert_eq!(world.claims().count(), 0);

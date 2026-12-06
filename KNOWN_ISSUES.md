@@ -34,6 +34,19 @@ runs on `crates/adona-sim-legacy`.
   left lying, undamaged; the thing itself is gone. Nothing is captured.
 - A side with several enemies shares its harm evenly among them,
   however big or small each is.
+- What an actor knows of a place is who controls it and what forces
+  stand there. It does not know what goods lie there, what is for sale,
+  what the works are making or how the people are faring, and it knows
+  nothing of parties on the road, its own aside.
+- An actor sees a place only by controlling it or having a party at it.
+  Nothing sees from a distance, nothing scouts except by going, and a
+  party passing through a place sees it for that instant. Owning works
+  at a place, or having a steward there, shows the actor nothing.
+- Telling is free, instant and always true. Nothing is sold, nothing is
+  garbled on the way, nobody lies, and an actor tells only by command:
+  allies do not share what they see unless told to.
+- Nothing forgets. What was seen years ago is kept, with its date, until
+  something newer replaces it.
 - A host can take only a battle in hand, and can say only what harm was
   done in it. It cannot yet say that something was captured, that goods
   or shot were used up beyond the usual supply, or how many of a crew

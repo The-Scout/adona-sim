@@ -285,6 +285,20 @@ pub enum EventKind {
     BattleEnded {
         place: PlaceId,
     },
+    /// An actor no longer has anyone at a place. What it knows of the
+    /// place from here on is how it stood at this moment.
+    LostSight {
+        actor: ActorId,
+        place: PlaceId,
+    },
+    /// One actor told another what it knew of a place, which was how it
+    /// stood at `as_of`.
+    Told {
+        by: ActorId,
+        to: ActorId,
+        place: PlaceId,
+        as_of: SimTime,
+    },
     /// A host took the battle at a place in hand: the world fights no
     /// rounds of it until it is handed back.
     BattleTakenOver {

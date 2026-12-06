@@ -271,6 +271,11 @@ impl World {
             record.controller = Some(by);
         }
         self.emit(EventKind::PlaceTaken { place, from, by });
+        // Whoever has it now has someone there; whoever had it may not.
+        self.look_again(by, place)?;
+        if let Some(from) = from {
+            self.look_again(from, place)?;
+        }
         self.take_spoils(place, by)
     }
 

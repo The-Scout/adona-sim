@@ -48,7 +48,10 @@ measured before anything is changed, and everything that ends at one
 moment ended before the consequences are worked out once, so the result
 never depends on which side is looked at first), `spoils.rs` (a command
 that is the whole mechanism, and a rule that only decides when it is
-used without being asked), `rulings.rs` (a second door for what a
+used without being asked), `knowledge.rs` (what is true now is read
+from the world and never copied, and a record is written only at the
+moment it stops being true, so knowing costs nothing while watching),
+`rulings.rs` (a second door for what a
 host played out itself: kept apart from commands because it is nobody's
 decision, held to what is really there, carried out by the same code
 the world's own working uses, and recorded so a replay gives the same

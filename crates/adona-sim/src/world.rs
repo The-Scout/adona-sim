@@ -38,6 +38,7 @@ use crate::events::{Discard, Ending, Event, EventKind, EventSink, Reason};
 use crate::holding::Claim;
 use crate::ids::*;
 use crate::industry::Job;
+use crate::knowledge::{Known, Presence};
 use crate::ledger::{Ledger, Money, Share};
 use crate::limits::{Limits, Resource};
 use crate::market::{Book, Order, Stand};
@@ -141,6 +142,15 @@ pub struct World {
     /// some are here.
     #[serde(default)]
     pub(crate) harm: BTreeMap<ThingId, u64>,
+    /// How each actor knows each place it knows anything of: by watching
+    /// it, or by remembering it. The watching half is derived from who
+    /// controls what and where parties stand.
+    #[serde(with = "crate::pairs", default)]
+    pub(crate) known: BTreeMap<(ActorId, PlaceId), Known>,
+    /// The forces remembered with a place: who remembers, where, and
+    /// whose force it was.
+    #[serde(with = "crate::pairs", default)]
+    pub(crate) sighted: BTreeMap<(ActorId, PlaceId, ActorId), Presence>,
     pub(crate) agenda: Agenda<Wake>,
     /// How big and busy this world may get on this machine. Not part of
     /// the state for the same reason as the outbox: see [`crate::limits`].
@@ -191,6 +201,8 @@ impl World {
             claims: BTreeMap::new(),
             battles: BTreeMap::new(),
             harm: BTreeMap::new(),
+            known: BTreeMap::new(),
+            sighted: BTreeMap::new(),
             agenda: Agenda::default(),
             limits: Limits::default(),
             outbox: Vec::new(),
@@ -555,6 +567,9 @@ impl World {
         if let Some(every) = shops_every {
             self.book_shopping(id, every)?;
         }
+        if let Some(controller) = spec.controller {
+            self.look_again(controller, id)?;
+        }
         Ok(id)
     }
 
@@ -792,6 +807,7 @@ impl World {
         self.find_crew_violations(&mut out, &mut waiting);
         self.find_supply_violations(&mut out, &mut waiting);
         self.find_battle_violations(&mut out, &mut waiting);
+        self.find_knowledge_violations(&mut out);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(

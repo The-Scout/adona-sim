@@ -64,6 +64,11 @@ pub enum SimError {
         place: PlaceId,
         by: ActorId,
     },
+    /// The actor knows nothing of the place, so has nothing to tell.
+    KnowsNothing {
+        actor: ActorId,
+        place: PlaceId,
+    },
     /// There is no battle at the place.
     NoBattle(PlaceId),
     /// The battle at the place is the world's to fight: a host has to
@@ -243,6 +248,7 @@ impl std::fmt::Display for SimError {
             Oneself => write!(f, "this takes two different actors"),
             NotAtWar { actor, with } => write!(f, "{actor} is not at war with {with}"),
             Guarded { place, by } => write!(f, "{by} has a party holding {place}"),
+            KnowsNothing { actor, place } => write!(f, "{actor} knows nothing of {place}"),
             NoBattle(place) => write!(f, "there is no battle at {place}"),
             NotInHand(place) => write!(
                 f,

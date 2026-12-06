@@ -165,7 +165,7 @@ impl World {
     }
 
     /// The harm a thing of this design can still take before it falls.
-    fn left_to_take(&self, thing: ThingId, design: DesignId) -> Result<u64, SimError> {
+    pub(crate) fn left_to_take(&self, thing: ThingId, design: DesignId) -> Result<u64, SimError> {
         let toughness = self.catalog.design(design)?.spec.toughness;
         Ok(toughness.saturating_sub(self.harm_of(thing)))
     }

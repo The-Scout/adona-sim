@@ -202,8 +202,23 @@ nobody's decision, and nothing an actor or its steward can ask for reaches
 it. It is recorded alongside the commands, so a saved game that includes a
 battle somebody played rewinds and replays exactly.
 
-Still to move over from the legacy crate, roughly in this order: what
-each actor knows, faction decision-making, and contracts. Until then
+What each actor knows is in. An actor knows a place as it is for as
+long as it has someone there, which means while it controls the place or
+has a party standing at it. The moment it has nobody there, what it knows
+stops: it remembers who controlled the place and what forces stood there,
+holding it or just standing by, as of that moment, and learns nothing new
+until it is back or somebody tells it. One actor can tell another what it
+knows of a place, and what is told is no fresher for the telling: it
+carries the day it was seen and who passed it on. A scenario can start an
+actor off knowing the whole map as it stands on the first day. In the
+shipped scenario each league starts that way, the league that loses its
+quarry knows who took it and with what, and the third league, with nobody
+near, goes on believing the quarry is where it was. Nothing in the world
+acts on what is known yet. This is what whatever decides for an actor will
+be allowed to see.
+
+Still to move over from the legacy crate, roughly in this order: faction
+decision-making, and contracts. Until then
 nothing decides for itself to march, to garrison, to attack, to seize or
 to set up a round: those happen by command or because the scenario starts
 that way.

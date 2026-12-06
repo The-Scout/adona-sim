@@ -8,6 +8,8 @@
 // would otherwise warn about the parts it leaves alone.
 #![allow(dead_code)]
 
+pub mod field;
+
 use adona_sim::actors::ActorSpec;
 use adona_sim::catalog::{
     CommoditySpec, DesignSpec, Grade, GradeRule, Input, Mass, MethodSpec, ModeSpec, Output,

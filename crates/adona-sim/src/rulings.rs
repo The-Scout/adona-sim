@@ -68,8 +68,11 @@ impl Ruling {
         match self {
             Ruling::TakeOver { .. } => &[],
             // Losses can change who holds a place, which can set a claim
-            // running; handing back books the next round.
-            Ruling::Fought { .. } | Ruling::HandBack { .. } => &[Resource::BookedWakes],
+            // running, and can leave an actor with nobody there to see
+            // for it.
+            Ruling::Fought { .. } => &[Resource::BookedWakes, Resource::Sightings],
+            // Handing back books the next round.
+            Ruling::HandBack { .. } => &[Resource::BookedWakes],
         }
     }
 }

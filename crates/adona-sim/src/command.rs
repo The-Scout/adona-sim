@@ -164,6 +164,9 @@ pub enum Action {
     /// Become hostile to another actor, or stop being so. Two actors are
     /// at war while either is hostile to the other.
     SetStance { toward: ActorId, hostile: bool },
+    /// Tell another actor what one knows of a place. They then know it
+    /// as of the same moment, unless they know better already.
+    Tell { to: ActorId, place: PlaceId },
 }
 
 impl Action {
@@ -183,9 +186,19 @@ impl Action {
             | Action::Unstow {
                 quantity: Some(_), ..
             } => &[Resource::Things],
-            Action::FormParty { .. } => &[Resource::Parties, Resource::BookedWakes],
-            Action::Travel { .. } => &[Resource::BookedWakes],
-            Action::StartJob { .. } => &[Resource::Jobs, Resource::BookedWakes],
+            // A party is its owner's eyes where it stands. Forming one,
+            // or moving one off, can change what its owner knows of the
+            // place; so can work that takes free ground.
+            Action::FormParty { .. } => &[
+                Resource::Parties,
+                Resource::BookedWakes,
+                Resource::Sightings,
+            ],
+            Action::Travel { .. } => &[Resource::BookedWakes, Resource::Sightings],
+            Action::StartJob { .. } => {
+                &[Resource::Jobs, Resource::BookedWakes, Resource::Sightings]
+            }
+            Action::Tell { .. } => &[Resource::Sightings],
             // A trade can leave the buyer with a new pile, and what does
             // not trade stands as a new order.
             Action::Offer { .. } | Action::Bid { .. } => &[Resource::Orders, Resource::Things],
@@ -204,8 +217,10 @@ impl Action {
             | Action::StandDown { .. }
             | Action::Muster { .. }
             | Action::Discharge { .. }
-            | Action::LeaveParty { .. }
             | Action::SetStance { hostile: false, .. } => &[Resource::BookedWakes],
+            // The last member to leave ends the party, and with it its
+            // owner's watch on the place.
+            Action::LeaveParty { .. } => &[Resource::BookedWakes, Resource::Sightings],
             Action::SetStance { hostile: true, .. } => {
                 &[Resource::Hostilities, Resource::BookedWakes]
             }
@@ -506,6 +521,10 @@ impl World {
             }
             Action::SetStance { toward, hostile } => {
                 self.set_stance(actor, *toward, *hostile)?;
+                Receipt::Done
+            }
+            Action::Tell { to, place } => {
+                self.tell(actor, *to, *place)?;
                 Receipt::Done
             }
         };

@@ -63,6 +63,10 @@ pub enum Rule {
     /// hold the same place, and the harm a thing carries is less than
     /// would have destroyed it.
     BattlesAreFought,
+    /// An actor is down as watching a place exactly while it controls it
+    /// or has a party standing there, and what anyone remembers of a
+    /// place is of a moment that has been.
+    KnowledgeIsKept,
     /// The id counter is ahead of every id in use.
     IdsAreUnique,
 }

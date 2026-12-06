@@ -54,6 +54,10 @@
 //!   it, and harm that falls short stays with the thing that took it.
 //!   See [`battles`]. Whoever controls a place can take what its
 //!   enemies have there. See [`spoils`].
+//! - **Nobody knows what they have not seen.** An actor knows a place
+//!   as it is while it controls it or has a party there, and as it was
+//!   when it last did. What it knows it can tell another. See
+//!   [`knowledge`].
 //! - **A game can play a battle itself.** A host can take a battle in
 //!   hand, fight it however it likes, and tell the world what harm was
 //!   done. The world holds that to what is really there and carries it
@@ -99,6 +103,7 @@ pub mod holding;
 pub mod households;
 pub mod ids;
 pub mod industry;
+pub mod knowledge;
 pub mod layout;
 pub mod ledger;
 pub mod limits;

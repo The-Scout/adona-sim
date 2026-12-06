@@ -273,6 +273,11 @@ pub struct ActorSheet {
     /// Money in its treasury at the start.
     #[serde(default)]
     pub funds: Money,
+    /// Whether it starts out knowing every place as it stands at the
+    /// start, the way anyone at home in a settled country would. Left
+    /// out, it knows only the places it controls or has a party at.
+    #[serde(default)]
+    pub charted: bool,
 }
 
 /// The people of a kind of site. Every site of the kind gets its own
@@ -1484,6 +1489,30 @@ impl<'a> Loader<'a> {
         Ok(())
     }
 
+    /// Gives every actor that starts with the lie of the land its
+    /// knowledge of each place. Done last, so that what it knows is how
+    /// the places really start.
+    fn charts(&mut self) -> Result<(), ScenarioError> {
+        let scenario = self.scenario;
+        if !scenario.actors.iter().any(|actor| actor.charted) {
+            return Ok(());
+        }
+        let places: Vec<PlaceId> = self
+            .builder
+            .world()
+            .places()
+            .map(|place| place.id)
+            .collect();
+        for actor in scenario.actors.iter().filter(|actor| actor.charted) {
+            let within = format!("actor {:?}", actor.key);
+            let id = self.actor(&actor.key, &within)?;
+            for place in &places {
+                self.builder.acquaint(id, *place).within(&within)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Leaves each actor's gathered duties with its steward at each
     /// place, once every site and everything standing at it exists.
     fn stewards(&mut self) -> Result<(), ScenarioError> {
@@ -1557,6 +1586,7 @@ impl Scenario {
         }
         loader.routes()?;
         loader.stewards()?;
+        loader.charts()?;
         loader.builder.build().within("the finished world")
     }
 }

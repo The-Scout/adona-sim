@@ -275,6 +275,7 @@ impl World {
             owner,
             place,
         });
+        self.look_again(owner, place)?;
         for member in distinct {
             self.hand_over(member, None, owner, Holder::Party(id))?;
         }
@@ -344,13 +345,19 @@ impl World {
     /// Ends a party standing at `place` that has no members left.
     pub(crate) fn disband(&mut self, party: PartyId, place: PlaceId) -> Result<(), SimError> {
         self.unindex_party(party, Whereabouts::At(place));
+        let gone = self.parties.remove(&party);
         // A party that is gone has no supply day to come.
-        if let Some(supply) = self.parties.remove(&party).and_then(|gone| gone.supply) {
+        if let Some(supply) = gone.as_ref().and_then(|gone| gone.supply) {
             self.agenda.cancel(supply.wake);
         }
         self.emit(EventKind::PartyDisbanded { party, place });
         self.round_lost_its_party(party)?;
-        self.lift_hold(party, place)
+        self.lift_hold(party, place)?;
+        // Its owner may have had nobody else there.
+        match gone {
+            Some(gone) => self.look_again(gone.owner, place),
+            None => Ok(()),
+        }
     }
 
     /// Gives a party a journey. `steps` must lead on from where the party
@@ -512,7 +519,9 @@ impl World {
                 }
                 return Ok(());
             };
-            let (from, travelled) = match self.party(party)?.whereabouts {
+            let record = self.party(party)?;
+            let owner = record.owner;
+            let (from, travelled) = match record.whereabouts {
                 Whereabouts::At(place) => {
                     self.set_whereabouts(
                         party,
@@ -525,6 +534,8 @@ impl World {
                             moving: None,
                         },
                     );
+                    // Its owner may have nobody left at the place.
+                    self.look_again(owner, place)?;
                     (place, Distance(0))
                 }
                 Whereabouts::Between {
@@ -561,9 +572,10 @@ impl World {
     /// Puts a party at the place it has reached and returns the next leg of
     /// its plan, if it has one.
     fn arrive(&mut self, party: PartyId, place: PlaceId) -> Result<Option<Step>, SimError> {
-        self.party(party)?;
+        let owner = self.party(party)?.owner;
         self.set_whereabouts(party, Whereabouts::At(place));
         self.emit(EventKind::PartyArrived { party, place });
+        self.look_again(owner, place)?;
         Ok(self
             .parties
             .get_mut(&party)

@@ -260,6 +260,15 @@ impl WorldBuilder {
         self.world.set_stance(actor, toward, true)
     }
 
+    /// Starts the scenario with `actor` knowing `place` as it stands at
+    /// this point in the building, so call it once everything there is
+    /// in place. An actor needs no telling about a place it controls or
+    /// has a party at.
+    pub fn acquaint(&mut self, actor: ActorId, place: PlaceId) -> Result<(), SimError> {
+        self.world.room_for(Resource::Sightings)?;
+        self.world.acquaint(actor, place)
+    }
+
     /// Starts the scenario with a party manned by people of `home`,
     /// wherever the party itself stands.
     pub fn muster(&mut self, party: PartyId, home: PlaceId) -> Result<(), SimError> {

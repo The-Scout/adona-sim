@@ -118,9 +118,9 @@
     }
   ],
   "actors": [
-    { "key": "north", "name": "Northern League", "currency": "coin", "funds": 600000, "tags": ["league"] },
-    { "key": "east", "name": "Eastern League", "currency": "coin", "funds": 600000, "tags": ["league"] },
-    { "key": "west", "name": "Western League", "currency": "coin", "funds": 600000, "tags": ["league"] }
+    { "key": "north", "name": "Northern League", "currency": "coin", "funds": 600000, "tags": ["league"], "charted": true },
+    { "key": "east", "name": "Eastern League", "currency": "coin", "funds": 600000, "tags": ["league"], "charted": true },
+    { "key": "west", "name": "Western League", "currency": "coin", "funds": 600000, "tags": ["league"], "charted": true }
   ],
   "wars": [["north", "east", "west"]],
   "kinds": [

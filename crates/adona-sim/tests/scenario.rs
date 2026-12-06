@@ -243,6 +243,26 @@ fn a_scenario_builds_the_world_it_describes() {
         .map(|town| town.people.unwrap().workers)
         .collect();
     assert!(sizes.len() > 1);
+
+    // Each league starts with the lie of the land. It watches the places
+    // it controls and knows every other as it stands on the first day,
+    // down to the watch an enemy keeps in its towns.
+    let places = world.places().count();
+    for key in ["north", "east", "west"] {
+        let league = world.actor_by_key(key).unwrap();
+        assert_eq!(world.known_to(league).count(), places);
+        for place in world.places() {
+            let known = world.knows(league, place.id).unwrap().expect("charted");
+            assert_eq!(known.watching, place.controller == Some(league));
+            assert_eq!((known.at, known.from), (SimTime(0), None));
+            assert_eq!(known.controller, place.controller);
+        }
+        for town in towns.iter().filter(|town| town.controller != Some(league)) {
+            let known = world.knows(league, town.id).unwrap().unwrap();
+            let theirs = known.forces[&town.controller.unwrap()];
+            assert_eq!(theirs.holding.strength, 12);
+        }
+    }
 }
 
 #[test]
@@ -502,6 +522,16 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
     world.check().unwrap();
     assert_eq!(world.place(quarry).unwrap().controller, Some(north));
     assert_eq!(total_money(&world), supply);
+    // East knows it has lost the quarry, and to what: North's watch,
+    // which is on its own ground there now. West has had nobody near and
+    // still thinks the quarry is East's, as it was on the first day.
+    let lost = world.knows(east, quarry).unwrap().unwrap();
+    assert_eq!(lost.controller, Some(north));
+    assert_eq!(lost.forces[&north].holding.strength, 12);
+    let west = world.actor_by_key("west").unwrap();
+    let stale = world.knows(west, quarry).unwrap().unwrap();
+    assert_eq!((stale.at, stale.controller), (SimTime(0), Some(east)));
+    assert!(!stale.forces.contains_key(&north));
 
     // The quarry fell with everything East had standing there: the face
     // with its saw, the stone already cut and the stores. The face
