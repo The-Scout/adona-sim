@@ -27,9 +27,11 @@ says otherwise; the new core's own examples of the same patterns are
 `build.rs` (plain spec structs in, real ids out), `chain.rs` (a generator
 that builds a whole tiered chain from one spec and returns its ids),
 `things.rs` (an index built so nothing rescans the world), `ledger.rs`
-(checked arithmetic, validate before writing) and `industry.rs` (a process
+(checked arithmetic, validate before writing), `industry.rs` (a process
 that plans a whole step, refuses it if anything is missing, and only then
-changes the world, with one wake booked and no polling).
+changes the world, with one wake booked and no polling) and `market.rs`
+(whatever backs a promise is set aside when the promise is made, so
+keeping it later cannot fail).
 
 ## Build everything modular, generic, and expandable
 

@@ -8,19 +8,31 @@ remote exists.
 ### The new core does not have a war in it yet
 
 `crates/adona-sim` is being rebuilt from the ground up (see the README for
-what is done). Until markets and war land there, the viewer and the demo
-run on `crates/adona-sim-legacy`.
+what is done). Until war lands there, the viewer and the demo run on
+`crates/adona-sim-legacy`.
 
-- Wages only flow one way so far. Households are paid for their work but
-  have nothing to spend it on until markets arrive, so over a long run
-  money collects with them.
+- Nothing in the new core decides what an actor does yet. Markets match
+  whatever is offered and bid, and the people of a place shop by a rule
+  given as data, but what a firm asks, what it bids for supplies and when
+  it stops making more is for the host to say until faction
+  decision-making lands. The ten-year test (`tests/circulation.rs`) runs
+  its town on three plain rules written in the test.
 - A job that runs short of something ends and says what was missing. It
   does not wait and try again by itself; that is on purpose (an idle
   factory should cost nothing), but it means something has to give the
-  order again, and until faction decision-making lands that something is
-  the host.
-- People are a count of workers per place. They do not grow, shrink, move
-  or need feeding yet, and a facility costs nothing to keep standing.
+  order again.
+- An order stands until it is met or withdrawn. There is no expiry, and
+  nothing yet stops an actor dealing at a place it has no way to reach or
+  no right to trade in; that waits on what actors know and how they stand
+  with each other.
+- The people of a place go short when what they need is not there, and
+  say so, but nothing follows from it yet: they do not grow, shrink, move
+  or lose patience. A facility costs nothing to keep standing.
+- What is in the ground never grows back, so anything that should renew
+  itself (a harvest, a forest) has to be given as a very large deposit for
+  now.
+- A controller only taxes money in the currency its own treasury is kept
+  in. Scenarios so far use one currency.
 - Snapshots are JSON. Fine for now, bulky for a very large world; the
   format sits behind `World::snapshot` and can change without touching
   anything else.

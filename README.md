@@ -22,6 +22,9 @@ in the workspace while that happens:
   - nothing is made from nothing: goods come out of the ground or out of
     other goods, through a facility running a recipe that takes time, and
     the people who do the work are paid for it;
+  - a market shows only what can be had from it: an offer sets real goods
+    aside and a bid sets real money aside, and buying changes the owner
+    while the goods stay where they are until something carries them;
   - the same starting world and the same commands give the same history on
     any machine, which makes saves small and rewinding exact;
   - time moves by an agenda of what is due rather than by sweeping the
@@ -66,7 +69,18 @@ more matter than it takes in, tooling fitted to a facility lends it
 capacity, and a generator builds a whole tiered chain of a material from
 one description.
 
-Still to move over from the legacy crate, roughly in this order: markets, a
+Markets are in as well. Offers and bids stand at places, each backed by
+goods or money set aside for it, and trade the moment they agree, cheapest
+or dearest first and oldest among equals. Nothing sets a price but the
+people asking and bidding. The people of a place have needs given as data:
+each shopping day they use up what they have, go short of what they lack,
+and bid a share of their savings for more, so wages come back as spending.
+Whoever controls a place takes a share of the sales and wages paid there.
+A ten-year run of one town keeps every coin accounted for, turns the whole
+money supply over about eighteen times a year, and leaves nobody with a
+treasury that keeps growing.
+
+Still to move over from the legacy crate, roughly in this order: a
 generated map, war, what each actor knows, faction decision-making, and
 contracts. Until then, the legacy crate is the one with a war in it.
 
@@ -93,7 +107,7 @@ number there and run again; nothing needs recompiling.
 
 ```
 cargo test --workspace                          # run the full test suite
-cargo run --example haul -p adona-sim           # new core: a quarry, its paid hands and a haulier
+cargo run --example haul -p adona-sim           # new core: a quarry, its paid hands, a haulier and a town market
 cargo run --example demo -p adona-sim-legacy    # headless day-by-day narration (legacy)
 cargo run -p adona-game                         # the Bevy strategic observer GUI (legacy)
 ```
