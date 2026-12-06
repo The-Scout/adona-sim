@@ -33,6 +33,14 @@ pub enum Rule {
     PartiesAreWellFormed,
     /// What is in the ground only ever goes down.
     DepositsOnlyShrink,
+    /// No recipe makes more mass than it uses.
+    RecipesBalance,
+    /// Every job is run by its operator's own facility, standing at a
+    /// place.
+    JobsAreWellFormed,
+    /// The workers a place counts as employed are exactly the workers its
+    /// jobs are keeping busy, and never more than live there.
+    PeopleAreAccountedFor,
     /// Every waiting process has exactly one wake booked, and every booked
     /// wake has a process waiting for it, none of them in the past.
     AgendaMatchesProcesses,

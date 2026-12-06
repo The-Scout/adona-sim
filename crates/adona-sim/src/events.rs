@@ -12,6 +12,7 @@
 
 use crate::catalog::Speed;
 use crate::ids::*;
+use crate::industry::JobEnd;
 use crate::ledger::Money;
 use crate::routes::Distance;
 use crate::things::{Holder, Thing};
@@ -31,6 +32,8 @@ pub struct Event {
 pub enum Reason {
     /// One actor chose to pay another.
     Payment,
+    /// An operator paid the workers of one run of a job.
+    Wages { job: JobId },
 }
 
 /// Why goods left play.
@@ -40,6 +43,8 @@ pub enum Ending {
     Joined { pile: ThingId },
     /// The owner deliberately destroyed them.
     Destroyed,
+    /// A run of this job used them up.
+    Consumed { job: JobId },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -83,21 +88,37 @@ pub enum EventKind {
         thing: Thing,
         cause: Ending,
     },
-    WorksStarted {
+    /// A run of a job took this much out of the ground.
+    GroundDrawn {
         deposit: DepositId,
-        operator: ActorId,
-    },
-    WorksStopped {
-        deposit: DepositId,
-        operator: ActorId,
-    },
-    Extracted {
-        deposit: DepositId,
-        into: ThingId,
+        job: JobId,
         quantity: u64,
     },
     DepositExhausted {
         deposit: DepositId,
+    },
+    /// A facility was given a job and its first run began.
+    JobStarted {
+        job: JobId,
+        facility: ThingId,
+        recipe: RecipeId,
+        operator: ActorId,
+        place: PlaceId,
+    },
+    /// A run of a job finished and left this much in this record.
+    Made {
+        job: JobId,
+        into: ThingId,
+        quantity: u64,
+    },
+    /// The operator ordered a job stopped; its run in progress will finish.
+    JobStopping {
+        job: JobId,
+    },
+    JobEnded {
+        job: JobId,
+        facility: ThingId,
+        why: JobEnd,
     },
     PartyFormed {
         party: PartyId,

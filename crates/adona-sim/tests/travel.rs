@@ -950,9 +950,7 @@ fn a_journey_survives_a_snapshot_and_rewinds_exactly() {
 #[test]
 fn a_convoy_hauling_for_years_loses_nothing_and_leaves_no_clutter() {
     let (mut world, toy, party) = with_convoy();
-    world
-        .apply(&by(toy.north, Action::StartWorks { deposit: toy.seam }))
-        .unwrap();
+    world.apply(&dig_order(&toy)).unwrap();
     let supply = total_money(&world);
     let ore_at_start = total_ore(&world, &toy);
 
@@ -1024,16 +1022,17 @@ fn a_convoy_hauling_for_years_loses_nothing_and_leaves_no_clutter() {
     }
     world.advance_to(SimTime((days + 1) * DAY)).unwrap();
 
-    // The seam held 10,000 and gives 30 a day, so it ran dry on the way.
-    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 0);
-    assert_eq!(hauled, 10_000);
+    // The seam held 10,000 and a run takes 30, so the pit stopped on the
+    // way with the last 10 still in the ground.
+    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 10);
+    assert_eq!(hauled, 9_990);
     assert_eq!(
         world
             .things()
             .quantity(Holder::Place(toy.town), toy.north, toy.ore),
-        10_000
+        9_990
     );
-    assert_eq!(total_ore(&world, &toy), ore_at_start + 10_000);
+    assert_eq!(total_ore(&world, &toy), ore_at_start + 9_990);
     assert_eq!(total_money(&world), supply);
     assert_eq!(world.load_of(toy.north_truck).unwrap(), Mass::ZERO);
     assert!(

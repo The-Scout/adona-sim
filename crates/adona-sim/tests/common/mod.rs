@@ -9,9 +9,13 @@
 #![allow(dead_code)]
 
 use adona_sim::actors::ActorSpec;
-use adona_sim::catalog::{CommoditySpec, DesignSpec, Grade, Mass, ModeSpec, SlotSpec, Speed};
-use adona_sim::extraction::DepositSpec;
+use adona_sim::catalog::{
+    CommoditySpec, DesignSpec, Grade, GradeRule, Input, Mass, MethodSpec, ModeSpec, Output,
+    RecipeSpec, SlotSpec, Speed,
+};
+use adona_sim::deposits::DepositSpec;
 use adona_sim::ids::*;
+use adona_sim::industry::Repeat;
 use adona_sim::ledger::Money;
 use adona_sim::places::{PlaceSpec, Position};
 use adona_sim::routes::{Distance, RouteSpec};
@@ -49,7 +53,14 @@ pub struct Toy {
     pub cart: DesignId,
     /// Rail only, 20 m/s, carries fifty tonnes.
     pub railcar: DesignId,
+    pub digging: MethodId,
+    /// Digs by itself: one line, no crew.
+    pub pit: DesignId,
+    /// Thirty ore out of the ground a day.
+    pub dig: RecipeId,
     pub seam: DepositId,
+    /// North's pit at the mine, idle until told to dig.
+    pub north_pit: ThingId,
     pub north_ore: ThingId,
     pub north_gun: ThingId,
     pub north_barrel: ThingId,
@@ -158,6 +169,42 @@ pub fn toy_builder() -> (WorldBuilder, Toy) {
         })
         .unwrap();
 
+    let digging = b
+        .method(MethodSpec {
+            key: "digging".into(),
+            name: "Digging".into(),
+        })
+        .unwrap();
+    let pit = b
+        .design(DesignSpec {
+            key: "pit".into(),
+            name: "Pit".into(),
+            mass: Mass(900_000_000),
+            capacity: [(digging, 1)].into(),
+            tags: tags(&["facility"]),
+            ..DesignSpec::default()
+        })
+        .unwrap();
+    let dig = b
+        .recipe(RecipeSpec {
+            key: "dig".into(),
+            name: "Dig ore".into(),
+            method: digging,
+            inputs: vec![Input::Ground {
+                commodity: ore,
+                quantity: 30,
+            }],
+            outputs: vec![Output::Goods {
+                commodity: ore,
+                quantity: 30,
+            }],
+            grade: GradeRule::LowestInput,
+            takes: Span(DAY),
+            workers: 0,
+            tags: tags(&[]),
+        })
+        .unwrap();
+
     let north = b
         .actor(ActorSpec {
             key: "north".into(),
@@ -183,6 +230,7 @@ pub fn toy_builder() -> (WorldBuilder, Toy) {
             name: key.into(),
             position: Position { x, y },
             controller,
+            people: None,
             tags: tags(&[]),
         })
         .unwrap()
@@ -213,12 +261,11 @@ pub fn toy_builder() -> (WorldBuilder, Toy) {
             commodity: ore,
             grade: Grade(2),
             quantity: 10_000,
-            batch: 30,
-            every: Span(DAY),
         })
         .unwrap();
 
     let at_mine = Holder::Place(mine);
+    let north_pit = b.serial(north, at_mine, pit, Grade(2)).unwrap();
     let north_ore = b.bulk(north, at_mine, ore, Grade(2), 3_000).unwrap();
     let north_gun = b.serial(north, at_mine, gun, Grade(2)).unwrap();
     let north_barrel = b.serial(north, at_mine, barrel, Grade(2)).unwrap();
@@ -243,7 +290,11 @@ pub fn toy_builder() -> (WorldBuilder, Toy) {
         truck,
         cart,
         railcar,
+        digging,
+        pit,
+        dig,
         seam,
+        north_pit,
         north_ore,
         north_gun,
         north_barrel,
@@ -266,6 +317,25 @@ pub fn thing_of(receipt: Receipt) -> ThingId {
         Receipt::Thing(thing) => thing,
         other => panic!("expected the command to report a thing, got {other:?}"),
     }
+}
+
+pub fn job_of(receipt: Receipt) -> JobId {
+    match receipt {
+        Receipt::Job(job) => job,
+        other => panic!("expected the command to report a job, got {other:?}"),
+    }
+}
+
+/// The order that sets North's pit digging until the seam runs out.
+pub fn dig_order(toy: &Toy) -> Command {
+    by(
+        toy.north,
+        Action::StartJob {
+            facility: toy.north_pit,
+            recipe: toy.dig,
+            repeat: Repeat::WhileSupplied,
+        },
+    )
 }
 
 pub fn party_of(receipt: Receipt) -> PartyId {

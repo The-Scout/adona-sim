@@ -6,14 +6,14 @@ mod common;
 
 use adona_sim::catalog::Grade;
 use adona_sim::events::Event;
-use adona_sim::extraction::DepositSpec;
+use adona_sim::industry::Repeat;
 use adona_sim::ledger::Money;
 use adona_sim::limits::{Limits, Resource};
 use adona_sim::places::{PlaceSpec, Position};
 use adona_sim::routes::Step;
 use adona_sim::storage::{Keep, MemoryStore, Moment, Session, SessionError};
-use adona_sim::things::Holder;
-use adona_sim::time::{SimTime, Span};
+use adona_sim::things::{Holder, Origin};
+use adona_sim::time::SimTime;
 use adona_sim::{Action, SimError, World};
 use common::*;
 
@@ -38,9 +38,7 @@ fn pay_one(toy: &Toy) -> adona_sim::Command {
 /// The toy world with North working the seam, so every day has a wake due.
 fn working_world() -> (World, Toy) {
     let (mut world, toy) = toy_world();
-    world
-        .apply(&by(toy.north, Action::StartWorks { deposit: toy.seam }))
-        .unwrap();
+    world.apply(&dig_order(&toy)).unwrap();
     world.take_events();
     (world, toy)
 }
@@ -63,6 +61,7 @@ fn a_scenario_too_large_for_its_limits_is_refused_as_it_loads() {
         name: "Outpost".into(),
         position: Position { x: 1, y: 1 },
         controller: None,
+        people: None,
         tags: tags(&[]),
     });
     assert_eq!(
@@ -265,20 +264,20 @@ fn advancing_hands_control_back_after_its_budget_and_loses_nothing() {
 #[test]
 fn a_stop_never_splits_what_happens_at_one_instant() {
     let (mut b, toy) = toy_builder();
-    let second = b
-        .deposit(DepositSpec {
-            place: toy.mine,
-            commodity: toy.ore,
-            grade: Grade(3),
-            quantity: 10_000,
-            batch: 30,
-            every: Span(DAY),
-        })
+    let second_pit = b
+        .serial(toy.north, Holder::Place(toy.mine), toy.pit, Grade(2))
         .unwrap();
     let mut world = b.build().unwrap();
-    for deposit in [toy.seam, second] {
+    for facility in [toy.north_pit, second_pit] {
         world
-            .apply(&by(toy.north, Action::StartWorks { deposit }))
+            .apply(&by(
+                toy.north,
+                Action::StartJob {
+                    facility,
+                    recipe: toy.dig,
+                    repeat: Repeat::WhileSupplied,
+                },
+            ))
             .unwrap();
     }
     world.take_events();
@@ -287,15 +286,19 @@ fn a_stop_never_splits_what_happens_at_one_instant() {
         ..Limits::default()
     });
 
-    // Two wakes fall due at each day's end. A budget of one cannot be met
-    // exactly, and the world must not stop with only one of them run.
+    // Two runs end at each day's end. A budget of one cannot be met
+    // exactly, and the world must not stop with only one of them finished.
     for n in 1..=5u64 {
         let stop = world.advance_to(day(10));
         assert_eq!(stop, Err(stopped_at(Resource::WakesPerAdvance, 2, 1)));
         assert_eq!(world.now(), day(n));
-        let left = |deposit| world.deposit(deposit).unwrap().remaining;
-        assert_eq!(left(toy.seam), 10_000 - 30 * n);
-        assert_eq!(left(second), 10_000 - 30 * n);
+        let dug: u64 = world
+            .things()
+            .piles(Holder::Place(toy.mine), toy.north, toy.ore)
+            .filter(|pile| pile.origin == Origin::Extracted { deposit: toy.seam })
+            .map(|pile| pile.quantity())
+            .sum();
+        assert_eq!(dug, 60 * n, "both pits' ore for the day, or neither's");
         world.check().unwrap();
     }
 }
@@ -361,7 +364,9 @@ fn a_snapshot_larger_than_allowed_is_refused_before_it_is_built() {
         ..Limits::default()
     });
     let mut session = Session::begin(world, MemoryStore::default()).unwrap();
-    session.advance(day(400)).unwrap();
+    // Ten days on there is a pile of ore that was not there before, so
+    // the same world no longer fits.
+    session.advance(day(10)).unwrap();
     match session.checkpoint() {
         Err(SessionError::Sim(SimError::LimitReached { what, .. })) => {
             assert_eq!(what, Resource::SnapshotBytes)

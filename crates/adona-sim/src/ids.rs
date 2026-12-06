@@ -78,6 +78,20 @@ define_id!(
     /// A group of things that moves together under one owner's orders.
     PartyId
 );
+define_id!(
+    /// A way of making things that a recipe calls for and a design may be
+    /// capable of: digging, smelting, machining, assembly.
+    MethodId
+);
+define_id!(
+    /// A definition of what goes into one run of production and what
+    /// comes out.
+    RecipeId
+);
+define_id!(
+    /// A facility's standing order to run a recipe.
+    JobId
+);
 
 /// The world's single id counter.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

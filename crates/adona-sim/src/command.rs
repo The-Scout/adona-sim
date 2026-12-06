@@ -13,6 +13,7 @@
 
 use crate::events::{Ending, Reason};
 use crate::ids::*;
+use crate::industry::Repeat;
 use crate::ledger::Money;
 use crate::limits::Resource;
 use crate::parties::Whereabouts;
@@ -63,10 +64,15 @@ pub enum Action {
         thing: ThingId,
         quantity: Option<u64>,
     },
-    /// Begin working a deposit at a place the actor controls.
-    StartWorks { deposit: DepositId },
-    /// Stop working a deposit.
-    StopWorks { deposit: DepositId },
+    /// Give one's own facility a job: run a recipe, once or repeatedly.
+    /// The first run starts now and must be supplied, staffed and paid for.
+    StartJob {
+        facility: ThingId,
+        recipe: RecipeId,
+        repeat: Repeat,
+    },
+    /// Stop a job once the run it has in progress is finished.
+    StopJob { job: JobId },
     /// Form a party from things standing loose at one place. Each must be
     /// able to move itself; what they carry comes along.
     FormParty { members: Vec<ThingId> },
@@ -82,11 +88,11 @@ pub enum Action {
 }
 
 impl Action {
-    /// The kind of record this action can add to the world, if any. Asked
-    /// before a command runs so that a world at one of its limits refuses
-    /// only what would grow it: paying, destroying, halting and the like
-    /// still work.
-    fn may_add(&self) -> Option<Resource> {
+    /// The kinds of record this action can add to the world. Asked before
+    /// a command runs so that a world at one of its limits refuses only
+    /// what would grow it: paying, destroying, halting and the like still
+    /// work.
+    fn may_add(&self) -> &'static [Resource] {
         match self {
             // Taking part of a pile can leave a second record behind.
             Action::Give {
@@ -97,9 +103,10 @@ impl Action {
             }
             | Action::Unstow {
                 quantity: Some(_), ..
-            } => Some(Resource::Things),
-            Action::FormParty { .. } => Some(Resource::Parties),
-            Action::StartWorks { .. } | Action::Travel { .. } => Some(Resource::BookedWakes),
+            } => &[Resource::Things],
+            Action::FormParty { .. } => &[Resource::Parties],
+            Action::Travel { .. } => &[Resource::BookedWakes],
+            Action::StartJob { .. } => &[Resource::Jobs, Resource::BookedWakes],
             Action::Pay { .. }
             | Action::Give { quantity: None, .. }
             | Action::Stow { quantity: None, .. }
@@ -107,10 +114,10 @@ impl Action {
             | Action::Fit { .. }
             | Action::Unfit { .. }
             | Action::Destroy { .. }
-            | Action::StopWorks { .. }
+            | Action::StopJob { .. }
             | Action::JoinParty { .. }
             | Action::LeaveParty { .. }
-            | Action::Halt { .. } => None,
+            | Action::Halt { .. } => &[],
         }
     }
 }
@@ -123,6 +130,8 @@ pub enum Receipt {
     Thing(ThingId),
     /// The party that was formed.
     Party(PartyId),
+    /// The job that was started.
+    Job(JobId),
 }
 
 /// Where something is for the purpose of "are these together?".
@@ -141,8 +150,8 @@ impl World {
         // Every command produces events; refuse to pile more onto a host
         // that is not collecting them.
         self.room_for(Resource::PendingEvents)?;
-        if let Some(what) = command.action.may_add() {
-            self.room_for(what)?;
+        for what in command.action.may_add() {
+            self.room_for(*what)?;
         }
         let receipt = match &command.action {
             Action::Pay { to, amount } => {
@@ -209,29 +218,30 @@ impl World {
             }
             Action::Destroy { thing, quantity } => {
                 self.owned_loose(actor, *thing)?;
+                // Checked before the jobs are ended, so that a refusal
+                // leaves them running.
+                if quantity.is_none() && self.things.has_dependents(*thing) {
+                    return Err(SimError::NotEmpty(*thing));
+                }
+                // Whatever the thing was making is lost with it.
+                self.abort_jobs_at(*thing)?;
                 self.remove(*thing, *quantity, Ending::Destroyed)?;
                 Receipt::Done
             }
-            Action::StartWorks { deposit } => {
-                let place = self.deposit(*deposit)?.place;
-                if self.place(place)?.controller != Some(actor) {
-                    return Err(SimError::NotController { actor, place });
-                }
-                self.start_works(*deposit, actor)?;
-                Receipt::Done
+            Action::StartJob {
+                facility,
+                recipe,
+                repeat,
+            } => {
+                self.owned_loose(actor, *facility)?;
+                Receipt::Job(self.start_job(actor, *facility, *recipe, *repeat)?)
             }
-            Action::StopWorks { deposit } => {
-                let record = self.deposit(*deposit)?;
-                let Some(works) = record.works else {
-                    return Err(SimError::NotWorked(*deposit));
-                };
-                if works.operator != actor {
-                    return Err(SimError::NotController {
-                        actor,
-                        place: record.place,
-                    });
+            Action::StopJob { job } => {
+                let operator = self.job(*job)?.operator;
+                if operator != actor {
+                    return Err(SimError::NotYourJob { actor, job: *job });
                 }
-                self.stop_works(*deposit)?;
+                self.stop_job(*job)?;
                 Receipt::Done
             }
             Action::FormParty { members } => {

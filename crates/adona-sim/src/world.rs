@@ -29,14 +29,15 @@ use crate::actors::{Actor, ActorSpec};
 use crate::agenda::{Agenda, WakeKey};
 use crate::catalog::{Catalog, Mass};
 use crate::check::{Rule, Violation};
+use crate::deposits::Deposit;
 use crate::dice::Dice;
 use crate::events::{Discard, Ending, Event, EventKind, EventSink, Reason};
-use crate::extraction::Deposit;
 use crate::ids::*;
+use crate::industry::Job;
 use crate::ledger::{Ledger, Money};
 use crate::limits::{Limits, Resource};
 use crate::parties::Party;
-use crate::places::{Place, PlaceSpec};
+use crate::places::{People, Place, PlaceSpec};
 use crate::routes::Route;
 use crate::things::{Added, Body, Holder, Origin, Things};
 use crate::time::{Calendar, SimTime, Span};
@@ -48,10 +49,10 @@ use std::collections::{BTreeMap, BTreeSet};
 /// it; the handler looks that record up and carries on from there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Wake {
-    /// The works on a deposit bring up their next batch.
-    Works(DepositId),
     /// A party reaches the end of the route it is on.
     Arrival(PartyId),
+    /// The run a job has in progress finishes.
+    Job(JobId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -69,6 +70,8 @@ pub struct World {
     pub(crate) places: BTreeMap<PlaceId, Place>,
     pub(crate) place_keys: BTreeMap<String, PlaceId>,
     pub(crate) deposits: BTreeMap<DepositId, Deposit>,
+    /// Which deposits are at each place. Derived from `deposits`.
+    pub(crate) deposits_at: BTreeMap<PlaceId, BTreeSet<DepositId>>,
     pub(crate) routes: BTreeMap<RouteId, Route>,
     pub(crate) route_keys: BTreeMap<String, RouteId>,
     /// Which routes touch each place. Derived from `routes`.
@@ -79,6 +82,9 @@ pub struct World {
     /// Which parties are along each route. Derived from `parties`.
     pub(crate) parties_on: BTreeMap<RouteId, BTreeSet<PartyId>>,
     pub(crate) things: Things,
+    pub(crate) jobs: BTreeMap<JobId, Job>,
+    /// Which jobs each facility has going. Derived from `jobs`.
+    pub(crate) jobs_at: BTreeMap<ThingId, BTreeSet<JobId>>,
     pub(crate) agenda: Agenda<Wake>,
     /// How big and busy this world may get on this machine. Not part of
     /// the state for the same reason as the outbox: see [`crate::limits`].
@@ -106,6 +112,7 @@ impl World {
             places: BTreeMap::new(),
             place_keys: BTreeMap::new(),
             deposits: BTreeMap::new(),
+            deposits_at: BTreeMap::new(),
             routes: BTreeMap::new(),
             route_keys: BTreeMap::new(),
             routes_at: BTreeMap::new(),
@@ -113,6 +120,8 @@ impl World {
             parties_at: BTreeMap::new(),
             parties_on: BTreeMap::new(),
             things: Things::default(),
+            jobs: BTreeMap::new(),
+            jobs_at: BTreeMap::new(),
             agenda: Agenda::default(),
             limits: Limits::default(),
             outbox: Vec::new(),
@@ -297,8 +306,8 @@ impl World {
 
     fn run(&mut self, key: WakeKey, wake: Wake) -> Result<(), SimError> {
         match wake {
-            Wake::Works(deposit) => self.run_works(deposit, key),
             Wake::Arrival(party) => self.run_arrival(party, key),
+            Wake::Job(job) => self.finish_run(job, key),
         }
     }
 
@@ -393,6 +402,21 @@ impl World {
         if let Some(controller) = spec.controller {
             self.actor(controller)?;
         }
+        let people = match spec.people {
+            Some(people) => {
+                self.actor(people.households)?;
+                if people.wage.0 < 0 {
+                    return Err(SimError::InvalidDefinition("a wage cannot be negative"));
+                }
+                Some(People {
+                    households: people.households,
+                    workers: people.workers,
+                    employed: 0,
+                    wage: people.wage,
+                })
+            }
+            None => None,
+        };
         let id = PlaceId(self.ids.take()?);
         // The key is stored twice, once to find the place and once on it.
         self.place_keys.insert(spec.key.clone(), id);
@@ -404,6 +428,7 @@ impl World {
                 name: spec.name,
                 position: spec.position,
                 controller: spec.controller,
+                people,
                 tags: spec.tags,
             },
         );
@@ -540,6 +565,11 @@ impl World {
     ) -> Result<ThingId, SimError> {
         self.actor(owner)?;
         let current = *self.things.get(thing)?;
+        // A facility at work stays put and stays its operator's: the run
+        // in progress was supplied and staffed where it stands.
+        if self.is_busy(thing) {
+            return Err(SimError::Busy(thing));
+        }
         // Asked first so that putting a thing inside itself is reported as
         // what it is, not as whatever else is also wrong with the attempt.
         if holder
@@ -623,8 +653,9 @@ impl World {
         // Each kind of process says which wakes it is waiting for; the
         // agenda must then hold exactly those and no others.
         let mut waiting: BTreeMap<WakeKey, Wake> = BTreeMap::new();
-        self.find_extraction_violations(&mut out, &mut waiting);
+        self.find_deposit_violations(&mut out);
         self.find_party_violations(&mut out, &mut waiting);
+        self.find_industry_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(
@@ -723,6 +754,15 @@ impl World {
         }
         for mode in self.catalog.modes() {
             claim(mode.id.0, mode.id.to_string(), out);
+        }
+        for method in self.catalog.methods() {
+            claim(method.id.0, method.id.to_string(), out);
+        }
+        for recipe in self.catalog.recipes() {
+            claim(recipe.id.0, recipe.id.to_string(), out);
+        }
+        for job in self.jobs.values() {
+            claim(job.id.0, job.id.to_string(), out);
         }
         for route in self.routes.values() {
             claim(route.id.0, route.id.to_string(), out);

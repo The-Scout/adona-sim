@@ -5,11 +5,12 @@
 
 mod common;
 
-use adona_sim::catalog::{CommoditySpec, Grade, Mass};
+use adona_sim::catalog::{CommoditySpec, Grade, GradeRule, Input, Mass, Output, RecipeSpec};
 use adona_sim::check::Rule;
+use adona_sim::deposits::DepositSpec;
 use adona_sim::events::{Ending, Event, EventKind};
-use adona_sim::extraction::DepositSpec;
 use adona_sim::ids::*;
+use adona_sim::industry::{JobEnd, Repeat, Shortage};
 use adona_sim::ledger::Money;
 use adona_sim::snapshot::Snapshot;
 use adona_sim::storage::{MemoryStore, Moment, Session, SessionError};
@@ -903,24 +904,32 @@ fn a_build_that_breaks_the_rules_is_refused() {
 // ----- Time, the agenda and extraction ----------------------------------------
 
 #[test]
-fn a_deposit_yields_exactly_what_it_held_and_then_stops() {
+fn a_deposit_gives_up_exactly_what_is_dug_and_no_more() {
     let (mut world, toy) = toy_world();
     let at_mine = Holder::Place(toy.mine);
-    world
-        .apply(&by(toy.north, Action::StartWorks { deposit: toy.seam }))
-        .unwrap();
+    let job = job_of(world.apply(&dig_order(&toy)).unwrap());
+    // The pit has one line, and it is taken.
     assert_refused(
         &mut world,
-        by(toy.north, Action::StartWorks { deposit: toy.seam }),
-        SimError::AlreadyWorked(toy.seam),
+        dig_order(&toy),
+        SimError::NoCapacity {
+            facility: toy.north_pit,
+            method: toy.digging,
+        },
     );
 
-    // Nothing comes up before the first cycle is done.
+    // A run takes what it needs from the ground when it starts, and what
+    // it makes comes up when it ends.
+    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 10_000 - 30);
     world.advance_to(SimTime(DAY - 1)).unwrap();
-    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 10_000);
+    assert_eq!(
+        world.things().quantity(at_mine, toy.north, toy.ore),
+        3_000,
+        "only the ore North started with"
+    );
 
     world.advance_to(SimTime(10 * DAY)).unwrap();
-    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 10_000 - 300);
+    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 10_000 - 330);
     let mined: Vec<_> = world
         .things()
         .piles(at_mine, toy.north, toy.ore)
@@ -931,7 +940,6 @@ fn a_deposit_yields_exactly_what_it_held_and_then_stops() {
         1,
         "ten days of work should be one pile, not ten"
     );
-    assert_eq!(mined[0].quantity(), 300);
     assert_eq!(
         mined[0].body,
         Body::Bulk {
@@ -942,39 +950,50 @@ fn a_deposit_yields_exactly_what_it_held_and_then_stops() {
     );
     world.check().unwrap();
 
-    // 10,000 at 30 a day is 334 days, the last batch a short one.
+    // 10,000 at 30 a run is 333 runs, with 10 left that no run can use.
     let mut events: Vec<Event> = Vec::new();
     world
         .advance(SimTime(2 * YEAR_DAYS * DAY), &mut events)
         .unwrap();
-    let deposit = world.deposit(toy.seam).unwrap();
-    assert_eq!((deposit.remaining, deposit.works), (0, None));
+    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 10);
     assert_eq!(
         world
             .things()
             .get(mined_id(&world, &toy))
             .unwrap()
             .quantity(),
-        10_000
+        9_990
     );
     assert!(
         world.agenda().is_empty(),
-        "an exhausted deposit must not keep waking"
+        "a job that cannot go on must not keep waking"
     );
-    let last_batch = events.iter().rev().find_map(|event| match event.kind {
-        EventKind::Extracted { quantity, .. } => Some((event.at, quantity)),
+    assert!(
+        world.job(job).is_err(),
+        "and it does not linger as a record"
+    );
+    let last = events.iter().rev().find_map(|event| match event.kind {
+        EventKind::Made { quantity, .. } => Some((event.at, quantity)),
         _ => None,
     });
-    assert_eq!(last_batch, Some((SimTime(334 * DAY), 10)));
-    assert!(events
-        .iter()
-        .any(|event| event.kind == EventKind::DepositExhausted { deposit: toy.seam }));
+    assert_eq!(last, Some((SimTime(333 * DAY), 30)));
+    assert_eq!(
+        events.last().map(|event| &event.kind),
+        Some(&EventKind::JobEnded {
+            job,
+            facility: toy.north_pit,
+            why: JobEnd::Stalled(Shortage::Ground { input: 0 }),
+        })
+    );
     world.check().unwrap();
 
     assert_refused(
         &mut world,
-        by(toy.north, Action::StartWorks { deposit: toy.seam }),
-        SimError::Exhausted(toy.seam),
+        dig_order(&toy),
+        SimError::CannotRun {
+            recipe: toy.dig,
+            shortage: Shortage::Ground { input: 0 },
+        },
     );
 }
 
@@ -988,42 +1007,76 @@ fn mined_id(world: &World, toy: &Toy) -> ThingId {
 }
 
 #[test]
-fn only_whoever_controls_a_place_may_work_its_deposits() {
-    let (mut world, toy) = toy_world();
-    assert_refused(
-        &mut world,
-        by(toy.south, Action::StartWorks { deposit: toy.seam }),
-        SimError::NotController {
-            actor: toy.south,
-            place: toy.mine,
-        },
-    );
-    assert_refused(
-        &mut world,
-        by(toy.north, Action::StopWorks { deposit: toy.seam }),
-        SimError::NotWorked(toy.seam),
-    );
-
-    world
-        .apply(&by(toy.north, Action::StartWorks { deposit: toy.seam }))
+fn only_whoever_controls_a_place_may_dig_there() {
+    let (mut b, toy) = toy_builder();
+    // South has a pit of its own standing on North's ground.
+    let south_pit = b
+        .serial(toy.south, Holder::Place(toy.mine), toy.pit, Grade(1))
         .unwrap();
+    let mut world = b.build().unwrap();
+    let south_digs = by(
+        toy.south,
+        Action::StartJob {
+            facility: south_pit,
+            recipe: toy.dig,
+            repeat: Repeat::WhileSupplied,
+        },
+    );
     assert_refused(
         &mut world,
-        by(toy.south, Action::StopWorks { deposit: toy.seam }),
+        south_digs,
         SimError::NotController {
             actor: toy.south,
             place: toy.mine,
         },
     );
+    // Nor can South give orders to North's pit, or to North's job.
+    assert_refused(
+        &mut world,
+        by(
+            toy.south,
+            Action::StartJob {
+                facility: toy.north_pit,
+                recipe: toy.dig,
+                repeat: Repeat::Times(1),
+            },
+        ),
+        SimError::NotOwner {
+            actor: toy.south,
+            thing: toy.north_pit,
+        },
+    );
+    let job = job_of(world.apply(&dig_order(&toy)).unwrap());
+    assert_refused(
+        &mut world,
+        by(toy.south, Action::StopJob { job }),
+        SimError::NotYourJob {
+            actor: toy.south,
+            job,
+        },
+    );
 
-    // Stopped works take their wake with them and bring nothing more up.
+    // A stopped job finishes the run it has paid for and starts no other.
     world.advance_to(SimTime(3 * DAY)).unwrap();
     world
-        .apply(&by(toy.north, Action::StopWorks { deposit: toy.seam }))
+        .apply(&by(toy.north, Action::StopJob { job }))
         .unwrap();
+    assert_refused(
+        &mut world,
+        by(toy.north, Action::StopJob { job }),
+        SimError::NothingToDo,
+    );
+    assert_eq!(world.advance_to(SimTime(30 * DAY)).unwrap(), 1);
     assert!(world.agenda().is_empty());
-    assert_eq!(world.advance_to(SimTime(30 * DAY)).unwrap(), 0);
-    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 10_000 - 90);
+    assert_eq!(world.deposit(toy.seam).unwrap().remaining, 10_000 - 120);
+    assert_eq!(
+        world
+            .things()
+            .get(mined_id(&world, &toy))
+            .unwrap()
+            .quantity(),
+        120
+    );
     world.check().unwrap();
 }
 
@@ -1043,7 +1096,7 @@ fn time_with_nothing_due_costs_nothing() {
 fn one_long_stretch_and_many_short_ones_reach_the_same_world() {
     let (mut at_once, toy) = toy_world();
     let (mut in_steps, _) = toy_world();
-    let start = by(toy.north, Action::StartWorks { deposit: toy.seam });
+    let start = dig_order(&toy);
     at_once.apply(&start).unwrap();
     in_steps.apply(&start).unwrap();
 
@@ -1064,9 +1117,7 @@ fn one_long_stretch_and_many_short_ones_reach_the_same_world() {
 /// time. Returns every event produced.
 fn play(world: &mut World, toy: &Toy, days: u64) -> Vec<Event> {
     let mut events = world.take_events();
-    world
-        .apply(&by(toy.north, Action::StartWorks { deposit: toy.seam }))
-        .unwrap();
+    world.apply(&dig_order(toy)).unwrap();
     for day in 1..=days {
         world
             .advance(SimTime(day * DAY + 3_600), &mut events)
@@ -1245,9 +1296,7 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
     let mut session = Session::begin(world, MemoryStore::default()).unwrap();
     let mut seen: Vec<(Moment, u64)> = Vec::new();
 
-    session
-        .apply(by(toy.north, Action::StartWorks { deposit: toy.seam }))
-        .unwrap();
+    let job = job_of(session.apply(dig_order(&toy)).unwrap());
     for day in 1..=40u64 {
         session.advance(SimTime(day * DAY + 600)).unwrap();
         if day % 3 == 0 {
@@ -1290,8 +1339,8 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
     // A refused command is not recorded.
     let logged = session.store().commands().len();
     assert!(matches!(
-        session.apply(by(toy.south, Action::StopWorks { deposit: toy.seam })),
-        Err(SessionError::Sim(SimError::NotController { .. }))
+        session.apply(by(toy.south, Action::StopJob { job })),
+        Err(SessionError::Sim(SimError::NotYourJob { .. }))
     ));
     assert_eq!(session.store().commands().len(), logged);
 
@@ -1327,7 +1376,7 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
         "later checkpoints belong to a future that is gone"
     );
     session
-        .apply(by(toy.north, Action::StopWorks { deposit: toy.seam }))
+        .apply(by(toy.north, Action::StopJob { job }))
         .unwrap();
     session.advance(seen[30].0.at).unwrap();
     assert_ne!(
@@ -1343,22 +1392,41 @@ fn rewinding_returns_exactly_the_earlier_world_and_forgets_what_came_after() {
 #[test]
 fn a_busy_world_stays_consistent_and_small_over_decades() {
     let (mut builder, toy) = toy_builder();
-    // Enough in the ground for the whole run, in several seams of different
-    // grades, so piles are topped up for decades.
-    let mut seams = vec![toy.seam];
-    for grade in 0..4u8 {
-        let seam = builder
-            .deposit(DepositSpec {
-                place: toy.mine,
+    // Enough in the ground for the whole run, and four more pits digging
+    // it four times a day each, so piles are topped up for decades.
+    let deep = builder
+        .deposit(DepositSpec {
+            place: toy.mine,
+            commodity: toy.ore,
+            grade: Grade(1),
+            quantity: 200_000_000,
+        })
+        .unwrap();
+    let seams = vec![toy.seam, deep];
+    let dig_fast = builder
+        .recipe(RecipeSpec {
+            key: "dig-fast".into(),
+            name: "Dig ore fast".into(),
+            method: toy.digging,
+            inputs: vec![Input::Ground {
                 commodity: toy.ore,
-                grade: Grade(grade),
-                quantity: 50_000_000,
-                batch: 1_000,
-                every: Span(DAY / 4),
-            })
+                quantity: 1_000,
+            }],
+            outputs: vec![Output::Goods {
+                commodity: toy.ore,
+                quantity: 1_000,
+            }],
+            grade: GradeRule::LowestInput,
+            takes: Span(DAY / 4),
+            workers: 0,
+            tags: tags(&[]),
+        })
+        .unwrap();
+    for _ in 0..4 {
+        let pit = builder
+            .serial(toy.north, Holder::Place(toy.mine), toy.pit, Grade(1))
             .unwrap();
-        builder.works(seam).unwrap();
-        seams.push(seam);
+        builder.job(pit, dig_fast, Repeat::WhileSupplied).unwrap();
     }
     let mut world = builder.build().unwrap();
     let supply = total_money(&world);
@@ -1427,7 +1495,7 @@ fn a_busy_world_stays_consistent_and_small_over_decades() {
         }
     }
 
-    // Four seams at four batches a day for thirty years.
+    // Four pits at four runs a day for thirty years.
     assert_eq!(wakes, 4 * 4 * years * YEAR_DAYS);
     assert_eq!(world.calendar().date(world.now()).year, years);
     assert_eq!(
@@ -1436,14 +1504,14 @@ fn a_busy_world_stays_consistent_and_small_over_decades() {
         "the number of records must follow what exists, not how long the world has run"
     );
     assert!(
-        world.things().len() < 20,
+        world.things().len() < 25,
         "{} records for two actors at one mine",
         world.things().len()
     );
     assert_eq!(
         world.agenda().len(),
         4,
-        "one booked wake per working seam and no more"
+        "one booked wake per working pit and no more"
     );
 
     // What is above ground from each seam never exceeds what left it.

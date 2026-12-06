@@ -62,6 +62,11 @@ pub enum Origin {
     Seeded,
     /// It was taken out of the ground from this deposit.
     Extracted { deposit: DepositId },
+    /// It was made by this facility. Which run made it, and from what, is
+    /// in the events of the time; the record carries only what tells one
+    /// maker's goods from another's, so that a facility's output of the
+    /// same goods stays one pile however many runs produced it.
+    Made { maker: ThingId },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -7,6 +7,7 @@
 
 use crate::check::Violation;
 use crate::ids::*;
+use crate::industry::Shortage;
 use crate::ledger::Money;
 use crate::limits::Resource;
 use crate::time::SimTime;
@@ -24,6 +25,9 @@ pub enum SimError {
     UnknownMode(ModeId),
     UnknownRoute(RouteId),
     UnknownParty(PartyId),
+    UnknownMethod(MethodId),
+    UnknownRecipe(RecipeId),
+    UnknownJob(JobId),
 
     /// A definition was rejected; the text says which rule it broke.
     InvalidDefinition(&'static str),
@@ -115,12 +119,24 @@ pub enum SimError {
     WouldContainItself(ThingId),
     /// The thing still has contents or parts; they must be dealt with first.
     NotEmpty(ThingId),
-    /// The deposit is already being worked.
-    AlreadyWorked(DepositId),
-    /// The deposit is not being worked.
-    NotWorked(DepositId),
-    /// Nothing is left in the ground.
-    Exhausted(DepositId),
+    /// The job is another actor's to give orders to.
+    NotYourJob {
+        actor: ActorId,
+        job: JobId,
+    },
+    /// The thing has a job going and cannot be moved or change hands
+    /// until its jobs are over.
+    Busy(ThingId),
+    /// The facility has no line free to work by this method.
+    NoCapacity {
+        facility: ThingId,
+        method: MethodId,
+    },
+    /// A run of the recipe cannot start for want of something.
+    CannotRun {
+        recipe: RecipeId,
+        shortage: Shortage,
+    },
     /// A limit was reached and the simulation stopped rather than grow or
     /// run on past it. The world is intact and nothing is lost: deal with
     /// the limit and carry on. See [`crate::limits`].
@@ -158,6 +174,9 @@ impl std::fmt::Display for SimError {
             UnknownMode(id) => write!(f, "unknown {id}"),
             UnknownRoute(id) => write!(f, "unknown {id}"),
             UnknownParty(id) => write!(f, "unknown {id}"),
+            UnknownMethod(id) => write!(f, "unknown {id}"),
+            UnknownRecipe(id) => write!(f, "unknown {id}"),
+            UnknownJob(id) => write!(f, "unknown {id}"),
             InvalidDefinition(rule) => write!(f, "invalid definition: {rule}"),
             DuplicateKey(key) => write!(f, "the key {key:?} is already in use"),
             NotOwner { actor, thing } => write!(f, "{actor} does not own {thing}"),
@@ -204,9 +223,12 @@ impl std::fmt::Display for SimError {
             OverCapacity { container } => write!(f, "{container} cannot carry that much"),
             WouldContainItself(id) => write!(f, "{id} cannot be put inside itself"),
             NotEmpty(id) => write!(f, "{id} still has contents or parts"),
-            AlreadyWorked(id) => write!(f, "{id} is already being worked"),
-            NotWorked(id) => write!(f, "{id} is not being worked"),
-            Exhausted(id) => write!(f, "{id} is exhausted"),
+            NotYourJob { actor, job } => write!(f, "{job} is not {actor}'s to command"),
+            Busy(id) => write!(f, "{id} has a job going"),
+            NoCapacity { facility, method } => {
+                write!(f, "{facility} has no line free for {method}")
+            }
+            CannotRun { recipe, shortage } => write!(f, "{recipe} cannot run: {shortage}"),
             LimitReached { what, count, limit } => {
                 write!(f, "{}", what.stop_message(*count, *limit))
             }

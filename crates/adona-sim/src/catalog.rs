@@ -5,10 +5,16 @@
 //! files can refer to one another by name. Tags are free-form labels for the
 //! scenario, the AI and the interface to read; the engine attaches no meaning
 //! to them. What the engine does act on is spelled out as explicit fields:
-//! mass, slots and carrying capacity.
+//! mass, slots, carrying capacity, speeds and what a design can make.
+//!
+//! Recipes are definitions too. A recipe says what one run of production
+//! uses up and what it makes, and it has to balance: what comes out may
+//! not weigh more than what went in. Matter is not created by a typing
+//! mistake in a data file.
 
 use crate::check::{Rule, Violation};
 use crate::ids::*;
+use crate::time::Span;
 use crate::SimError;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,6 +72,86 @@ pub struct Mode {
     pub spec: ModeSpec,
 }
 
+/// A way of making things. Like a mode of travel it carries no rules of
+/// its own: it is the name a recipe and a design have to agree on.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MethodSpec {
+    pub key: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Method {
+    pub id: MethodId,
+    pub spec: MethodSpec,
+}
+
+/// Something one run of a recipe uses up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Input {
+    /// Goods the operator has at the facility's place.
+    Goods {
+        commodity: CommodityId,
+        /// The lowest grade that will do.
+        at_least: Grade,
+        quantity: u64,
+    },
+    /// One object the operator has at the facility's place, with nothing
+    /// fitted to it or stowed in it.
+    Object { design: DesignId, at_least: Grade },
+    /// Taken out of the ground at the facility's place.
+    Ground {
+        commodity: CommodityId,
+        quantity: u64,
+    },
+}
+
+/// Something one run of a recipe makes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Output {
+    Goods {
+        commodity: CommodityId,
+        quantity: u64,
+    },
+    Object {
+        design: DesignId,
+    },
+}
+
+/// How good what a recipe makes is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GradeRule {
+    /// Always this grade.
+    Fixed(Grade),
+    /// As good as the worst of what went into the run.
+    LowestInput,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecipeSpec {
+    pub key: String,
+    pub name: String,
+    /// What a facility must be capable of to run this.
+    pub method: MethodId,
+    #[serde(default)]
+    pub inputs: Vec<Input>,
+    pub outputs: Vec<Output>,
+    pub grade: GradeRule,
+    /// How long one run takes.
+    pub takes: Span,
+    /// How many workers one run keeps busy for that time.
+    #[serde(default)]
+    pub workers: u64,
+    #[serde(default)]
+    pub tags: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recipe {
+    pub id: RecipeId,
+    pub spec: RecipeSpec,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommoditySpec {
     pub key: String,
@@ -106,6 +192,11 @@ pub struct DesignSpec {
     /// means it has to be carried.
     #[serde(default)]
     pub speeds: BTreeMap<ModeId, Speed>,
+    /// How many runs of each method it can have going at once. Empty means
+    /// it makes nothing. A part with capacity lends it to whatever it is
+    /// fitted to, which is how tooling works.
+    #[serde(default)]
+    pub capacity: BTreeMap<MethodId, u32>,
     #[serde(default)]
     pub tags: BTreeSet<String>,
 }
@@ -124,6 +215,10 @@ pub struct Catalog {
     design_keys: BTreeMap<String, DesignId>,
     modes: BTreeMap<ModeId, Mode>,
     mode_keys: BTreeMap<String, ModeId>,
+    methods: BTreeMap<MethodId, Method>,
+    method_keys: BTreeMap<String, MethodId>,
+    recipes: BTreeMap<RecipeId, Recipe>,
+    recipe_keys: BTreeMap<String, RecipeId>,
 }
 
 impl Catalog {
@@ -147,6 +242,8 @@ impl Catalog {
             .len()
             .saturating_add(self.designs.len())
             .saturating_add(self.modes.len())
+            .saturating_add(self.methods.len())
+            .saturating_add(self.recipes.len())
     }
 
     pub fn is_empty(&self) -> bool {
@@ -175,6 +272,133 @@ impl Catalog {
 
     pub fn modes(&self) -> impl Iterator<Item = &Mode> {
         self.modes.values()
+    }
+
+    pub fn method(&self, id: MethodId) -> Result<&Method, SimError> {
+        self.methods.get(&id).ok_or(SimError::UnknownMethod(id))
+    }
+
+    pub fn method_by_key(&self, key: &str) -> Option<MethodId> {
+        self.method_keys.get(key).copied()
+    }
+
+    pub fn methods(&self) -> impl Iterator<Item = &Method> {
+        self.methods.values()
+    }
+
+    pub fn recipe(&self, id: RecipeId) -> Result<&Recipe, SimError> {
+        self.recipes.get(&id).ok_or(SimError::UnknownRecipe(id))
+    }
+
+    pub fn recipe_by_key(&self, key: &str) -> Option<RecipeId> {
+        self.recipe_keys.get(key).copied()
+    }
+
+    pub fn recipes(&self) -> impl Iterator<Item = &Recipe> {
+        self.recipes.values()
+    }
+
+    pub(crate) fn add_method(&mut self, id: MethodId, spec: MethodSpec) -> Result<(), SimError> {
+        if spec.key.is_empty() {
+            return Err(SimError::InvalidDefinition("a method needs a key"));
+        }
+        if self.method_keys.contains_key(&spec.key) {
+            return Err(SimError::DuplicateKey(spec.key));
+        }
+        // Same reason for the clone as in `add_commodity`.
+        self.method_keys.insert(spec.key.clone(), id);
+        self.methods.insert(id, Method { id, spec });
+        Ok(())
+    }
+
+    /// What one run's inputs and outputs weigh, in grams. Wide enough that
+    /// no recipe can overflow it.
+    fn recipe_masses(&self, spec: &RecipeSpec) -> Result<(u128, u128), SimError> {
+        let goods = |commodity: CommodityId, quantity: u64| -> Result<u128, SimError> {
+            let unit = self.commodity(commodity)?.spec.unit_mass.0;
+            // Two u64 values multiplied always fit in a u128.
+            Ok(u128::from(unit) * u128::from(quantity))
+        };
+        let mut mass_in: u128 = 0;
+        for input in &spec.inputs {
+            let mass = match *input {
+                Input::Goods {
+                    commodity,
+                    quantity,
+                    ..
+                }
+                | Input::Ground {
+                    commodity,
+                    quantity,
+                } => goods(commodity, quantity)?,
+                Input::Object { design, .. } => u128::from(self.design(design)?.spec.mass.0),
+            };
+            mass_in = mass_in.checked_add(mass).ok_or(SimError::Overflow)?;
+        }
+        let mut mass_out: u128 = 0;
+        for output in &spec.outputs {
+            let mass = match *output {
+                Output::Goods {
+                    commodity,
+                    quantity,
+                } => goods(commodity, quantity)?,
+                Output::Object { design } => u128::from(self.design(design)?.spec.mass.0),
+            };
+            mass_out = mass_out.checked_add(mass).ok_or(SimError::Overflow)?;
+        }
+        Ok((mass_in, mass_out))
+    }
+
+    pub(crate) fn add_recipe(&mut self, id: RecipeId, spec: RecipeSpec) -> Result<(), SimError> {
+        if spec.key.is_empty() {
+            return Err(SimError::InvalidDefinition("a recipe needs a key"));
+        }
+        if self.recipe_keys.contains_key(&spec.key) {
+            return Err(SimError::DuplicateKey(spec.key));
+        }
+        self.method(spec.method)?;
+        if spec.outputs.is_empty() {
+            return Err(SimError::InvalidDefinition("a recipe must make something"));
+        }
+        if spec.takes.is_zero() {
+            return Err(SimError::InvalidDefinition("a recipe must take time"));
+        }
+        if u16::try_from(spec.inputs.len()).is_err() || u16::try_from(spec.outputs.len()).is_err() {
+            return Err(SimError::InvalidDefinition(
+                "a recipe has too many inputs or outputs to number",
+            ));
+        }
+        let no_quantity = spec.inputs.iter().any(|input| {
+            matches!(
+                input,
+                Input::Goods { quantity: 0, .. } | Input::Ground { quantity: 0, .. }
+            )
+        }) || spec
+            .outputs
+            .iter()
+            .any(|output| matches!(output, Output::Goods { quantity: 0, .. }));
+        if no_quantity {
+            return Err(SimError::InvalidDefinition(
+                "a recipe's quantities must be above zero",
+            ));
+        }
+        if spec.grade == GradeRule::LowestInput && spec.inputs.is_empty() {
+            return Err(SimError::InvalidDefinition(
+                "a recipe with no inputs has no input grade to take",
+            ));
+        }
+        // Looks every commodity and design up as well, so a recipe cannot
+        // name something that does not exist.
+        let (mass_in, mass_out) = self.recipe_masses(&spec)?;
+        if mass_out > mass_in {
+            return Err(SimError::InvalidDefinition(
+                "a recipe's outputs weigh more than its inputs",
+            ));
+        }
+        // Same reason for the clone as in `add_commodity`.
+        self.recipe_keys.insert(spec.key.clone(), id);
+        self.recipes.insert(id, Recipe { id, spec });
+        Ok(())
     }
 
     pub(crate) fn add_mode(&mut self, id: ModeId, spec: ModeSpec) -> Result<(), SimError> {
@@ -237,6 +461,12 @@ impl Catalog {
                 return Err(SimError::InvalidDefinition("a speed must be above zero"));
             }
         }
+        for (method, lines) in &spec.capacity {
+            self.method(*method)?;
+            if *lines == 0 {
+                return Err(SimError::InvalidDefinition("a capacity must be above zero"));
+            }
+        }
         // Same reason for the clone as in `add_commodity`.
         self.design_keys.insert(spec.key.clone(), id);
         self.designs.insert(id, Design { id, spec });
@@ -297,9 +527,60 @@ impl Catalog {
                 ));
             }
         }
+        for design in self.designs.values() {
+            for (method, lines) in &design.spec.capacity {
+                if !self.methods.contains_key(method) || *lines == 0 {
+                    out.push(Violation::new(
+                        Rule::ReferencesResolve,
+                        format!("{} has an unusable capacity for {method}", design.id),
+                    ));
+                }
+            }
+        }
+        for method in self.methods.values() {
+            if self.method_keys.get(&method.spec.key) != Some(&method.id) {
+                out.push(Violation::new(
+                    Rule::IndexesAgree,
+                    format!(
+                        "key {:?} does not lead back to {}",
+                        method.spec.key, method.id
+                    ),
+                ));
+            }
+        }
+        for recipe in self.recipes.values() {
+            if self.recipe_keys.get(&recipe.spec.key) != Some(&recipe.id) {
+                out.push(Violation::new(
+                    Rule::IndexesAgree,
+                    format!(
+                        "key {:?} does not lead back to {}",
+                        recipe.spec.key, recipe.id
+                    ),
+                ));
+            }
+            if !self.methods.contains_key(&recipe.spec.method) {
+                out.push(Violation::new(
+                    Rule::ReferencesResolve,
+                    format!("{} calls for unknown {}", recipe.id, recipe.spec.method),
+                ));
+            }
+            match self.recipe_masses(&recipe.spec) {
+                Ok((mass_in, mass_out)) if mass_out <= mass_in => {}
+                Ok(_) => out.push(Violation::new(
+                    Rule::RecipesBalance,
+                    format!("{} makes more mass than it uses", recipe.id),
+                )),
+                Err(_) => out.push(Violation::new(
+                    Rule::ReferencesResolve,
+                    format!("{} names something that is not defined", recipe.id),
+                )),
+            }
+        }
         if self.commodity_keys.len() != self.commodities.len()
             || self.design_keys.len() != self.designs.len()
             || self.mode_keys.len() != self.modes.len()
+            || self.method_keys.len() != self.methods.len()
+            || self.recipe_keys.len() != self.recipes.len()
         {
             out.push(Violation::new(
                 Rule::IndexesAgree,

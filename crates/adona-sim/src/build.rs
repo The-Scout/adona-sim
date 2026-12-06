@@ -16,10 +16,11 @@
 //! which limit, rather than being loaded until memory runs out.
 
 use crate::actors::ActorSpec;
-use crate::catalog::{CommoditySpec, DesignSpec, Grade, ModeSpec};
+use crate::catalog::{CommoditySpec, DesignSpec, Grade, MethodSpec, ModeSpec, RecipeSpec};
+use crate::deposits::DepositSpec;
 use crate::events::EventKind;
-use crate::extraction::DepositSpec;
 use crate::ids::*;
+use crate::industry::Repeat;
 use crate::ledger::Money;
 use crate::limits::{Limits, Resource};
 use crate::places::PlaceSpec;
@@ -58,6 +59,21 @@ impl WorldBuilder {
         self.world.room_for(Resource::Definitions)?;
         let id = ModeId(self.world.ids.take()?);
         self.world.catalog.add_mode(id, spec)?;
+        Ok(id)
+    }
+
+    pub fn method(&mut self, spec: MethodSpec) -> Result<MethodId, SimError> {
+        self.world.room_for(Resource::Definitions)?;
+        let id = MethodId(self.world.ids.take()?);
+        self.world.catalog.add_method(id, spec)?;
+        Ok(id)
+    }
+
+    /// Everything a recipe uses and makes must already be defined.
+    pub fn recipe(&mut self, spec: RecipeSpec) -> Result<RecipeId, SimError> {
+        self.world.room_for(Resource::Definitions)?;
+        let id = RecipeId(self.world.ids.take()?);
+        self.world.catalog.add_recipe(id, spec)?;
         Ok(id)
     }
 
@@ -160,16 +176,19 @@ impl WorldBuilder {
         Ok(self.world.put(owner, holder, Origin::Seeded, body)?.thing)
     }
 
-    /// Starts a deposit already being worked by whoever controls its place.
-    pub fn works(&mut self, deposit: DepositId) -> Result<(), SimError> {
-        let place = self.world.deposit(deposit)?.place;
-        let Some(operator) = self.world.place(place)?.controller else {
-            return Err(SimError::InvalidDefinition(
-                "nobody controls the deposit's place",
-            ));
-        };
+    /// Starts the scenario with a facility already at work for its owner.
+    /// The first run is supplied, staffed and paid for like any other, so
+    /// what it needs must already be in place.
+    pub fn job(
+        &mut self,
+        facility: ThingId,
+        recipe: RecipeId,
+        repeat: Repeat,
+    ) -> Result<JobId, SimError> {
+        let operator = self.world.things().get(facility)?.owner;
+        self.world.room_for(Resource::Jobs)?;
         self.world.room_for(Resource::BookedWakes)?;
-        self.world.start_works(deposit, operator)
+        self.world.start_job(operator, facility, recipe, repeat)
     }
 
     /// Finishes the build. Fails if the starting situation breaks any of the

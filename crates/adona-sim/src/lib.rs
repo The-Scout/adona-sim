@@ -13,6 +13,11 @@
 //! - **Money is conserved.** Balances only change by transfers between
 //!   accounts; new money enters only by an explicit act of issue. See
 //!   [`ledger`].
+//! - **Nothing is made from nothing.** Goods come out of the ground or out
+//!   of other goods, by a facility running a recipe that takes time, and
+//!   no recipe may turn out more matter than it took in. The people who do
+//!   the work live somewhere and are paid for it. See [`industry`],
+//!   [`deposits`] and [`chain`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -41,13 +46,15 @@ pub mod actors;
 pub mod agenda;
 pub mod build;
 pub mod catalog;
+pub mod chain;
 pub mod check;
 pub mod command;
+pub mod deposits;
 pub mod dice;
 pub mod error;
 pub mod events;
-pub mod extraction;
 pub mod ids;
+pub mod industry;
 pub mod ledger;
 pub mod limits;
 mod pairs;

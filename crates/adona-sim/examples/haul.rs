@@ -1,20 +1,25 @@
 //! A week in a very small world, narrated.
 //!
-//! A quarry, a town and one road between them. A haulier works the quarry,
-//! drives each day's stone to town and sells it there. Nothing here is from
-//! any particular game; it exists to show the core doing its job where it
-//! can be read: goods that are dug, loaded, carried, sold and paid for,
+//! A quarry, a town and one road between them. A haulier owns the quarry
+//! face, pays the people who live there to cut stone, drives each day's
+//! stone to town and sells it there. Nothing here is from any particular
+//! game; it exists to show the core doing its job where it can be read:
+//! goods that are dug by paid hands, loaded, carried, sold and paid for,
 //! with a truck that is somewhere on the road while it travels.
 //!
 //! Run with `cargo run --example haul -p adona-sim`. It prints to the
 //! terminal and writes nothing to disk.
 
 use adona_sim::actors::ActorSpec;
-use adona_sim::catalog::{CommoditySpec, DesignSpec, Grade, Mass, ModeSpec, Speed};
-use adona_sim::events::{Event, EventKind};
-use adona_sim::extraction::DepositSpec;
+use adona_sim::catalog::{
+    CommoditySpec, DesignSpec, Grade, GradeRule, Input, Mass, MethodSpec, ModeSpec, Output,
+    RecipeSpec, Speed,
+};
+use adona_sim::deposits::DepositSpec;
+use adona_sim::events::{Event, EventKind, Reason};
+use adona_sim::industry::Repeat;
 use adona_sim::ledger::Money;
-use adona_sim::places::{PlaceSpec, Position};
+use adona_sim::places::{PeopleSpec, PlaceSpec, Position};
 use adona_sim::routes::{Distance, RouteSpec, Step};
 use adona_sim::things::{Holder, Origin};
 use adona_sim::time::{Calendar, SimTime, Span};
@@ -33,8 +38,8 @@ fn clock(world: &World, at: SimTime) -> String {
 fn narrate(world: &World, events: Vec<Event>) {
     for event in events {
         let line = match event.kind {
-            EventKind::Extracted { quantity, .. } => {
-                format!("the quarry brings up {quantity} kg of stone")
+            EventKind::Made { quantity, .. } => {
+                format!("the quarry hands finish cutting {quantity} kg of stone")
             }
             EventKind::PartyMoving { to, arrives, .. } => format!(
                 "the truck sets off for {}, due in at {}",
@@ -47,8 +52,18 @@ fn narrate(world: &World, events: Vec<Event>) {
                     world.place(place).map_or("?", |place| place.name.as_str())
                 )
             }
-            EventKind::MoneyMoved { amount, .. } => format!("{amount} coin changes hands"),
-            EventKind::DepositExhausted { .. } => "the quarry is worked out".to_string(),
+            EventKind::MoneyMoved {
+                amount,
+                reason: Reason::Wages { .. },
+                ..
+            } => format!("the haulier pays the quarry hands {amount} coin for the day ahead"),
+            EventKind::MoneyMoved { amount, .. } => {
+                format!("the town pays {amount} coin for the stone")
+            }
+            EventKind::DepositExhausted { .. } => {
+                "the last of the stone is cut loose from the face".to_string()
+            }
+            EventKind::JobEnded { .. } => "work at the quarry stops".to_string(),
             _ => continue,
         };
         println!("  {}  {line}", clock(world, event.at));
@@ -69,6 +84,35 @@ fn main() -> Result<(), SimError> {
         unit_mass: Mass(1_000),
         ..CommoditySpec::default()
     })?;
+    let quarrying = b.method(MethodSpec {
+        key: "quarrying".into(),
+        name: "Quarrying".into(),
+    })?;
+    let face_design = b.design(DesignSpec {
+        key: "quarry-face".into(),
+        name: "Quarry face".into(),
+        mass: Mass(50_000_000),
+        capacity: [(quarrying, 1)].into(),
+        ..DesignSpec::default()
+    })?;
+    // A day's work for six people: a tonne and a half cut from the ground.
+    let cut_stone = b.recipe(RecipeSpec {
+        key: "cut-stone".into(),
+        name: "Cut stone".into(),
+        method: quarrying,
+        inputs: vec![Input::Ground {
+            commodity: stone,
+            quantity: 1_500,
+        }],
+        outputs: vec![Output::Goods {
+            commodity: stone,
+            quantity: 1_500,
+        }],
+        grade: GradeRule::LowestInput,
+        takes: Span(DAY),
+        workers: 6,
+        tags: Default::default(),
+    })?;
     let truck_design = b.design(DesignSpec {
         key: "truck".into(),
         name: "Truck".into(),
@@ -86,18 +130,32 @@ fn main() -> Result<(), SimError> {
     };
     let haulier = b.actor(actor("haulier", "the haulier"))?;
     let townsfolk = b.actor(actor("townsfolk", "the townsfolk"))?;
+    let hands = b.actor(actor("hands", "the quarry hands"))?;
     b.issue(haulier, Money(200))?;
     b.issue(townsfolk, Money(5_000))?;
 
-    let place = |key: &str, name: &str, x: i64, controller| PlaceSpec {
+    let place = |key: &str, name: &str, x: i64, controller, people| PlaceSpec {
         key: key.into(),
         name: name.into(),
         position: Position { x, y: 0 },
         controller,
+        people,
         tags: Default::default(),
     };
-    let quarry = b.place(place("quarry", "the quarry", 0, Some(haulier)))?;
-    let town = b.place(place("town", "the town", 90_000, Some(townsfolk)))?;
+    // Eight people live by the quarry and work for three coin a day each.
+    let living_there = PeopleSpec {
+        households: hands,
+        workers: 8,
+        wage: Money(3),
+    };
+    let quarry = b.place(place(
+        "quarry",
+        "the quarry",
+        0,
+        Some(haulier),
+        Some(living_there),
+    ))?;
+    let town = b.place(place("town", "the town", 90_000, Some(townsfolk), None))?;
     let the_road = b.route(RouteSpec {
         key: "quarry-town".into(),
         a: quarry,
@@ -110,9 +168,8 @@ fn main() -> Result<(), SimError> {
         commodity: stone,
         grade: Grade(1),
         quantity: 10_500,
-        batch: 1_500,
-        every: Span(DAY),
     })?;
+    let workings = b.serial(haulier, Holder::Place(quarry), face_design, Grade(1))?;
     let truck = b.serial(haulier, Holder::Place(quarry), truck_design, Grade(1))?;
     let party = b.party(haulier, quarry, &[truck])?;
     let mut world = b.build()?;
@@ -129,7 +186,15 @@ fn main() -> Result<(), SimError> {
             to: place,
         }]
     };
-    act(&mut world, haulier, Action::StartWorks { deposit: face })?;
+    act(
+        &mut world,
+        haulier,
+        Action::StartJob {
+            facility: workings,
+            recipe: cut_stone,
+            repeat: Repeat::WhileSupplied,
+        },
+    )?;
 
     println!("A week of hauling stone, 90 km each way at 12 m/s:\n");
     for day in 1..=7u64 {
@@ -254,6 +319,10 @@ fn main() -> Result<(), SimError> {
     println!(
         "  the townsfolk's treasury:              {} coin",
         world.funds(townsfolk)?
+    );
+    println!(
+        "  the quarry hands' savings:             {} coin",
+        world.funds(hands)?
     );
     println!(
         "  all money in the world:                {money_now} coin (it started with {supply})"
