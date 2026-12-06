@@ -66,6 +66,7 @@ pub mod events;
 pub mod households;
 pub mod ids;
 pub mod industry;
+pub mod layout;
 pub mod ledger;
 pub mod limits;
 pub mod market;
