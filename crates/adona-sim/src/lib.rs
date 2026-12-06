@@ -52,7 +52,8 @@
 //!   the other the harm its strength comes to, round by round, until
 //!   only one is left holding. What falls is gone, some of its crew with
 //!   it, and harm that falls short stays with the thing that took it.
-//!   See [`battles`].
+//!   See [`battles`]. Whoever controls a place can take what its
+//!   enemies have there. See [`spoils`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -107,6 +108,7 @@ pub mod routes;
 pub mod rules;
 pub mod scenario;
 pub mod snapshot;
+pub mod spoils;
 pub mod stewards;
 pub mod storage;
 pub mod supply;

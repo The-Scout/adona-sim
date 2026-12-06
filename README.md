@@ -166,11 +166,22 @@ home, so a lost battle is paid for in a town's people. In the shipped
 scenario a lone watch that marches on a garrisoned town is beaten off in
 five days and the garrison is left badly mauled.
 
-Still to move over from the legacy crate, roughly in this order: the rest
-of war (seizing what stands on taken ground), what each actor knows,
-faction decision-making, and contracts. Until then nothing decides for
-itself to march, to garrison, to attack or to set up a round: those
-happen by command or because the scenario starts that way.
+Last, the spoils. Whoever controls a place can take, by command,
+everything an enemy has lying loose or set out for sale there: works,
+stores, and what a fallen party left behind. Works change hands idle, and
+nothing can be taken from an enemy who still has a party holding the
+place. Only enemies can be robbed; what belongs to anyone else there,
+the people of the place included, stays theirs. A scenario can say that
+taking a place takes all of this at once. In the shipped scenario the
+league that takes the quarry gets the quarry face, the stone already cut
+and the stores, and once it leaves a steward instructions the quarry cuts
+stone for its new owner with the same people.
+
+Still to move over from the legacy crate, roughly in this order: what
+each actor knows, faction decision-making, and contracts. Until then
+nothing decides for itself to march, to garrison, to attack, to seize or
+to set up a round: those happen by command or because the scenario starts
+that way.
 
 ## Safety limits
 

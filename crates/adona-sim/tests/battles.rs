@@ -490,6 +490,36 @@ fn what_falls_leaves_what_it_carried_and_some_of_its_crew_do_not_come_home() {
     assert_eq!(world.harm_of(f.red_levy), 0);
     assert_eq!(world.harm_of(f.blue_second), 20);
     assert!(world.battle_at(f.keep).is_none());
+
+    // The keep is Blue's, and with nobody of Red's holding it Blue can
+    // take what Red has lying there: the ore, the banner, and the spear
+    // and the ram that stood by and took no part.
+    let did = order(
+        &mut world,
+        f.blue,
+        Action::Seize {
+            place: f.keep,
+            from: f.red,
+        },
+    );
+    assert_eq!(
+        did.last(),
+        Some(&EventKind::Seized {
+            place: f.keep,
+            from: f.red,
+            by: f.blue,
+            things: 4
+        })
+    );
+    assert_eq!(
+        world
+            .things()
+            .quantity(Holder::Place(f.keep), f.blue, f.ore),
+        500
+    );
+    for thing in [f.red_banner, f.red_second, f.red_second_ram] {
+        assert_eq!(world.things().get(thing).unwrap().owner, f.blue);
+    }
 }
 
 #[test]

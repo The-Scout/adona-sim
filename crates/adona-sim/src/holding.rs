@@ -21,8 +21,10 @@
 //! places it touches. A claim that is running has one wake booked for the
 //! day it comes due.
 //!
-//! Taking a place changes who controls it and nothing else. What stands
-//! there still belongs to whoever owned it.
+//! Taking a place changes who controls it. What stands there still
+//! belongs to whoever owned it, unless they are the taker's enemy and the
+//! rules give the taker their property with the place: see
+//! [`crate::spoils`].
 
 use crate::agenda::WakeKey;
 use crate::check::{Rule, Violation};
@@ -255,7 +257,7 @@ impl World {
             record.controller = Some(by);
         }
         self.emit(EventKind::PlaceTaken { place, from, by });
-        Ok(())
+        self.take_spoils(place, by)
     }
 
     /// A claim has run its time: the place is the claimant's.

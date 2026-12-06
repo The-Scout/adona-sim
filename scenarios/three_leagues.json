@@ -5,7 +5,8 @@
     "claim_after": 432000,
     "pay_every": 604800,
     "supply_every": 604800,
-    "fighting": { "every": 86400, "home_edge": 2500, "crew_lost": 5000 }
+    "fighting": { "every": 86400, "home_edge": 2500, "crew_lost": 5000 },
+    "spoils": true
   },
   "currencies": ["coin"],
   "modes": [{ "key": "road", "name": "Road" }],

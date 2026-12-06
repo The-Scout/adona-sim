@@ -8,11 +8,11 @@ mod common;
 
 use adona_sim::events::{Event, EventKind, EventSink, Reason};
 use adona_sim::ids::{PartyId, PlaceId, ThingId};
-use adona_sim::industry::Shortage;
 use adona_sim::limits::Resource;
 use adona_sim::parties::Whereabouts;
 use adona_sim::rounds::Round;
 use adona_sim::scenario::ScenarioError;
+use adona_sim::stewards::Duty;
 use adona_sim::things::Holder;
 use adona_sim::time::{SimTime, Span};
 use adona_sim::{Action, Command, Scenario, SimError, World};
@@ -225,6 +225,8 @@ fn a_scenario_builds_the_world_it_describes() {
     }
     let fighting = world.rules().fighting.expect("the leagues can fight");
     assert_eq!(fighting.every, Span(DAY));
+    // And taking a place takes what the enemy has there.
+    assert!(world.rules().spoils);
     for quarry in &quarries {
         assert!(world.holders_at(quarry.id).is_empty());
     }
@@ -455,6 +457,11 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
 
     world.advance_to(SimTime(taken - 1)).unwrap();
     assert_eq!(world.place(quarry).unwrap().controller, Some(east));
+    assert_eq!(world.things().get(face).unwrap().owner, east);
+    // What East's steward at the quarry has been told to do, for later.
+    let steward = world.steward_at(east, quarry).expect("East has one");
+    let every = steward.every;
+    let duties: Vec<Duty> = steward.tasks.iter().map(|task| task.duty).collect();
     let before = carted(&world);
     let mut after: Vec<Event> = Vec::new();
     world
@@ -464,16 +471,16 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
     assert_eq!(world.place(quarry).unwrap().controller, Some(north));
     assert_eq!(total_money(&world), supply);
 
-    // The ground is no longer East's to dig. Its steward says so, the
-    // face stands idle, and the stone reaching Eastmere stops: a couple
-    // of loads already cut or on the road, and no more.
+    // The quarry fell with everything East had standing there: the face
+    // with its saw, the stone already cut and the stores. The face
+    // changed hands idle, and the stone reaching Eastmere stops: a load
+    // already on the road, and no more.
     assert!(after.iter().any(|event| matches!(
         event.kind,
-        EventKind::WorksIdle {
-            why: Shortage::NotInControl,
-            ..
-        }
+        EventKind::Seized { place, from, by, .. }
+            if place == quarry && from == east && by == north
     )));
+    assert_eq!(world.things().get(face).unwrap().owner, north);
     assert_eq!(world.jobs_at(face).count(), 0);
     let stopped = carted(&world);
     assert!(stopped - before <= 2_000, "{}", stopped - before);
@@ -494,6 +501,46 @@ fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
         .unwrap()
         .id;
     assert_eq!(world.jobs_at(face_at(&world, theirs)).count(), 2);
+
+    // Nothing decides for North what to do with a quarry, so it stands
+    // idle until North says. Told what East's steward was told, it cuts
+    // stone for North, on North's ground, with the same people, until
+    // North has the 2,000 kg of dressed stone the steward is to keep in
+    // stock. There it stops: North has no cart to take any away.
+    let mine = |world: &World| {
+        world
+            .things()
+            .quantity(Holder::Place(quarry), north, dressed)
+    };
+    let idle = mine(&world);
+    assert!(idle < 2_000, "{idle}");
+    let instruct = Command {
+        actor: north,
+        action: Action::Instruct {
+            place: quarry,
+            every,
+            duties,
+        },
+    };
+    world.apply(&instruct).unwrap();
+    let mut worked: Vec<Event> = Vec::new();
+    world
+        .advance(SimTime(taken + 60 * DAY), &mut worked)
+        .unwrap();
+    world.check().unwrap();
+    let cut = mine(&world) - idle;
+    assert!(cut > 0 && cut % 400 == 0, "{cut}");
+    assert!(mine(&world) >= 2_000, "{}", mine(&world));
+    // The quarry's people were paid for it by North.
+    let folk = world.place(quarry).unwrap().people.unwrap().households;
+    let folk = world.actor(folk).unwrap().treasury;
+    let from = world.actor(north).unwrap().treasury;
+    assert!(worked.iter().any(|event| matches!(
+        event.kind,
+        EventKind::MoneyMoved { from: payer, to, reason: Reason::Wages { .. }, .. }
+            if payer == from && to == folk
+    )));
+    assert_eq!(total_money(&world), supply);
 }
 
 #[test]

@@ -36,6 +36,10 @@ pub struct Rules {
     /// holding the same place only stop each other's claims. See
     /// [`crate::battles`].
     pub fighting: Option<Fighting>,
+    /// Whether taking a place takes what the taker's enemies have there.
+    /// Unset, nothing changes hands by itself: whoever controls a place
+    /// can still seize by command. See [`crate::spoils`].
+    pub spoils: bool,
 }
 
 /// How battles go in this world.

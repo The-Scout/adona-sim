@@ -153,6 +153,9 @@ pub enum Action {
     Hold { party: PartyId },
     /// Have a party stop holding the place it stands at.
     StandDown { party: PartyId },
+    /// Take everything an enemy has lying loose or on offer at a place
+    /// one controls. Not while they have a party holding it.
+    Seize { place: PlaceId, from: ActorId },
     /// Become hostile to another actor, or stop being so. Two actors are
     /// at war while either is hostile to the other.
     SetStance { toward: ActorId, hostile: bool },
@@ -210,6 +213,7 @@ impl Action {
             | Action::Destroy { .. }
             | Action::StopJob { .. }
             | Action::SetTaxes { .. }
+            | Action::Seize { .. }
             | Action::Halt { .. } => &[],
         }
     }
@@ -479,6 +483,10 @@ impl World {
             Action::Discharge { party } => {
                 self.own_party(actor, *party)?;
                 self.discharge(*party)?;
+                Receipt::Done
+            }
+            Action::Seize { place, from } => {
+                self.seize(actor, *place, *from)?;
                 Receipt::Done
             }
             Action::Hold { party } => {

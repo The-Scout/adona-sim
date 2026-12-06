@@ -118,6 +118,9 @@ struct Tally {
     fallen: u64,
     /// People who died with them.
     dead: u64,
+    /// Objects and piles taken from enemies on ground their taker
+    /// controls.
+    seized: u64,
 }
 
 impl EventSink for Tally {
@@ -171,6 +174,9 @@ impl EventSink for Tally {
                 ..
             } => self.fallen = self.fallen.saturating_add(1),
             EventKind::CrewFell { dead, .. } => self.dead = self.dead.saturating_add(dead),
+            EventKind::Seized { things, .. } => {
+                self.seized = self.seized.saturating_add(things);
+            }
             EventKind::CrewReleased {
                 why: CrewEnd::Unpaid,
                 ..
@@ -312,6 +318,13 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             "  {} things were destroyed in battle, and {} of their crews died with them.",
             grouped(i128::from(tally.fallen)),
             grouped(i128::from(tally.dead))
+        )?;
+    }
+    if tally.seized > 0 {
+        writeln!(
+            out,
+            "  {} lots of works and goods were seized from enemies.",
+            grouped(i128::from(tally.seized))
         )?;
     }
     // Each war once, whichever side is hostile. Counted for the report

@@ -259,6 +259,17 @@ pub enum EventKind {
     PartyResupplied {
         party: PartyId,
     },
+    /// The controller of a place took everything an enemy had lying or on
+    /// offer there. Each thing's change of owner is its own event;
+    /// `things` counts the objects and piles that lay loose and what
+    /// was inside them, and not the parts fitted to those, which go
+    /// with them.
+    Seized {
+        place: PlaceId,
+        from: ActorId,
+        by: ActorId,
+        things: u64,
+    },
     /// Parties of actors at war are holding the same place: they fight.
     BattleBegun {
         place: PlaceId,

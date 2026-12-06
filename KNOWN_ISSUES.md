@@ -56,10 +56,20 @@ runs on `crates/adona-sim-legacy`.
 - A crew is as many people as the party's members took when it was
   raised. To change the members, send the crew home first. Nothing yet
   raises a crew from more than one place, or moves a crew to a new home.
-- Taking a place changes who controls it and nothing else. The works
-  there still belong to whoever owned them, and their owner's stewards
-  and rounds carry on there as far as the rules let them (they can no
-  longer dig the ground). Nothing is seized.
+- Seizing is all or nothing for each enemy at a place: everything they
+  have lying or on offer there, with no picking and choosing. It takes
+  no time and no hands, so a controller with nobody at the place can
+  still seize, and what an enemy's party carries is out of reach however
+  small the party. Bids the enemy has standing there, and the money set
+  aside for them, are not touched.
+- Works that are seized stand idle until their new owner leaves
+  instructions. The old owner's steward there forgets them, but its
+  rounds still call, and what they unload is the old owner's until it
+  is seized in its turn.
+- Where taking a place does not take its spoils (the scenario's choice),
+  the works there still belong to whoever owned them, and their owner's
+  stewards carry on as far as the rules let them: they can no longer dig
+  the ground.
 - A scenario can put a garrison on ground that is nobody's, and that
   ground is then its owner's from the start. Building on free ground does
   not claim it yet, because nothing can be built yet.

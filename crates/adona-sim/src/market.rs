@@ -64,6 +64,8 @@ pub enum Closing {
     Withdrawn,
     /// It was a people's bid for a day that has passed.
     Lapsed,
+    /// What was on offer was taken by an enemy who controls the place.
+    Seized,
 }
 
 /// Which book an order stands in: one ware, at one place, in one currency.
