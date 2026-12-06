@@ -7,13 +7,15 @@
 mod common;
 
 use adona_sim::events::{Event, EventKind, EventSink, Reason};
-use adona_sim::ids::PlaceId;
+use adona_sim::ids::{PartyId, PlaceId, ThingId};
+use adona_sim::industry::Shortage;
 use adona_sim::limits::Resource;
+use adona_sim::parties::Whereabouts;
 use adona_sim::rounds::Round;
 use adona_sim::scenario::ScenarioError;
 use adona_sim::things::Holder;
-use adona_sim::time::SimTime;
-use adona_sim::{Scenario, SimError, World};
+use adona_sim::time::{SimTime, Span};
+use adona_sim::{Action, Command, Scenario, SimError, World};
 use common::total_money;
 use serde_json::{json, Value};
 
@@ -159,6 +161,29 @@ fn a_scenario_builds_the_world_it_describes() {
         assert_eq!(world.steward_at(league, quarry.id).unwrap().tasks.len(), 4);
     }
     assert_eq!(world.count(Resource::Rounds), quarries.len() as u64);
+
+    // The three leagues begin at war with one another, each way round,
+    // and with nobody else. Every town and post has a watch holding it,
+    // so nothing is being taken; the quarries have nobody.
+    let leagues: Vec<_> = ["north", "east", "west"]
+        .iter()
+        .map(|key| world.actor_by_key(key).unwrap())
+        .collect();
+    assert_eq!(world.count(Resource::Hostilities), 6);
+    for a in &leagues {
+        for b in &leagues {
+            assert_eq!(world.at_war(*a, *b), a != b);
+        }
+    }
+    assert_eq!(world.rules().claim_after, Some(Span(5 * DAY)));
+    for place in tagged(&world, "town").chain(tagged(&world, "post")) {
+        let holders = world.holders_at(place.id);
+        assert_eq!(holders.into_iter().next(), place.controller);
+    }
+    for quarry in &quarries {
+        assert!(world.holders_at(quarry.id).is_empty());
+    }
+    assert_eq!(world.claims().count(), 0);
     assert_eq!(
         world.count(Resource::Stewards),
         (3 * towns.len() + quarries.len()) as u64
@@ -263,6 +288,134 @@ fn a_built_scenario_runs_on_its_own() {
         let funds = world.funds(world.actor_by_key(league).unwrap()).unwrap().0;
         assert!(funds > 100_000 && funds < supply / 2, "{league}: {funds}");
     }
+}
+
+/// The quarry face at a quarry: the one thing there with a part fitted.
+fn face_at(world: &World, quarry: PlaceId) -> ThingId {
+    world
+        .things()
+        .at(Holder::Place(quarry))
+        .find(|thing| world.things().parts(thing.id).count() == 1)
+        .expect("a quarry has a face")
+        .id
+}
+
+/// The watch holding a place, which is its controller's.
+fn watch_at(world: &World, place: PlaceId) -> PartyId {
+    world
+        .parties_at(place)
+        .find(|party| world.is_holding(party.id))
+        .expect("a watch holds the place")
+        .id
+}
+
+#[test]
+fn a_league_takes_an_enemys_quarry_by_marching_on_it() {
+    let mut world = leagues();
+    let supply = total_money(&world);
+    let north = world.actor_by_key("north").unwrap();
+    let east = world.actor_by_key("east").unwrap();
+    let northgate = world
+        .places()
+        .find(|place| place.name == "Northgate")
+        .unwrap()
+        .id;
+    let quarry = tagged(&world, "quarry")
+        .find(|place| place.controller == Some(east))
+        .unwrap()
+        .id;
+    let (_, eastmere) = round_from(&world, quarry);
+    let dressed = world.catalog().commodity_by_key("stone.1").unwrap();
+    let carted = |world: &World| {
+        world
+            .things()
+            .quantity(Holder::Place(eastmere), east, dressed)
+    };
+
+    // A year of peace and quiet first, so the quarry is in full swing.
+    world.advance_to(SimTime(YEAR)).unwrap();
+    let face = face_at(&world, quarry);
+    assert_eq!(world.jobs_at(face).count(), 2);
+
+    // Northgate's watch leaves its post and marches on the quarry.
+    // Northgate itself is left with nobody holding it, which costs
+    // nothing while no enemy comes.
+    let watch = watch_at(&world, northgate);
+    let speeds = world.party_speeds(watch).unwrap();
+    let steps = world
+        .fastest_way(&speeds, northgate, quarry)
+        .unwrap()
+        .expect("the roads join every site");
+    let orders = Command {
+        actor: north,
+        action: Action::Travel {
+            party: watch,
+            steps,
+        },
+    };
+    world.apply(&orders).unwrap();
+    assert!(world.holders_at(northgate).is_empty());
+    let mut days = 0;
+    while world.party(watch).unwrap().whereabouts != Whereabouts::At(quarry) {
+        days += 1;
+        assert!(days < 30, "the watch never arrived");
+        world.advance_to(SimTime(YEAR + days * DAY)).unwrap();
+    }
+    world.check().unwrap();
+
+    // Standing in the quarry takes nothing. Holding it starts the claim,
+    // because East has nobody there to hold it against them.
+    assert_eq!(world.claims().count(), 0);
+    let hold = Command {
+        actor: north,
+        action: Action::Hold { party: watch },
+    };
+    world.apply(&hold).unwrap();
+    let claim = *world.claim_at(quarry).expect("the claim is running");
+    assert_eq!(claim.by, north);
+    let taken = claim.since.seconds() + 5 * DAY;
+
+    world.advance_to(SimTime(taken - 1)).unwrap();
+    assert_eq!(world.place(quarry).unwrap().controller, Some(east));
+    let before = carted(&world);
+    let mut after: Vec<Event> = Vec::new();
+    world
+        .advance(SimTime(taken + 20 * DAY), &mut after)
+        .unwrap();
+    world.check().unwrap();
+    assert_eq!(world.place(quarry).unwrap().controller, Some(north));
+    assert_eq!(total_money(&world), supply);
+
+    // The ground is no longer East's to dig. Its steward says so, the
+    // face stands idle, and the stone reaching Eastmere stops: a couple
+    // of loads already cut or on the road, and no more.
+    assert!(after.iter().any(|event| matches!(
+        event.kind,
+        EventKind::WorksIdle {
+            why: Shortage::NotInControl,
+            ..
+        }
+    )));
+    assert_eq!(world.jobs_at(face).count(), 0);
+    let stopped = carted(&world);
+    assert!(stopped - before <= 2_000, "{}", stopped - before);
+    world.advance_to(SimTime(taken + 40 * DAY)).unwrap();
+    assert_eq!(carted(&world), stopped);
+
+    // With no work there are no wages, and the quarry's people can no
+    // longer pay for the bread East still carts out to them.
+    let short = after
+        .iter()
+        .filter(|event| matches!(event.kind, EventKind::WentShort { place, .. } if place == quarry))
+        .count();
+    assert!(short > 0);
+    // The other leagues' quarries are untouched.
+    let west = world.actor_by_key("west").unwrap();
+    let theirs = tagged(&world, "quarry")
+        .find(|place| place.controller == Some(west))
+        .unwrap()
+        .id;
+    assert_eq!(world.jobs_at(face_at(&world, theirs)).count(), 2);
 }
 
 #[test]

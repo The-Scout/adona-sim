@@ -52,6 +52,8 @@ pub enum SimError {
     NotTogether,
     /// A quantity or amount of zero would change nothing.
     NothingToDo,
+    /// The action is between two actors and was asked of one and itself.
+    Oneself,
     /// A quantity was asked of something that is not a pile.
     NotBulk(ThingId),
     /// The operation needs an individual object, not a pile.
@@ -201,6 +203,7 @@ impl std::fmt::Display for SimError {
             NotController { actor, place } => write!(f, "{actor} does not control {place}"),
             NotTogether => write!(f, "the things involved are not in the same place"),
             NothingToDo => write!(f, "the request would change nothing"),
+            Oneself => write!(f, "this takes two different actors"),
             NotBulk(id) => write!(f, "{id} is not a pile"),
             NotSerial(id) => write!(f, "{id} is not an individual object"),
             InsufficientQuantity {

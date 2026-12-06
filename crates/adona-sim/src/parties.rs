@@ -319,6 +319,7 @@ impl World {
             self.parties.remove(&party);
             self.emit(EventKind::PartyDisbanded { party, place });
             self.round_lost_its_party(party)?;
+            self.lift_hold(party, place)?;
         }
         Ok(())
     }
@@ -345,7 +346,8 @@ impl World {
         let speeds = self.party_speeds(party)?;
 
         // Check the whole journey before changing anything.
-        let mut at = match record.whereabouts {
+        let record_at = record.whereabouts;
+        let mut at = match record_at {
             Whereabouts::At(place) => place,
             Whereabouts::Between {
                 route, from, to, ..
@@ -380,6 +382,12 @@ impl World {
                 });
             }
             at = step.to;
+        }
+
+        // The journey can be made. A party that leaves a place it was
+        // holding holds it no longer.
+        if let Whereabouts::At(place) = record_at {
+            self.lift_hold(party, place)?;
         }
 
         // Stop where it is, turn around if asked to, and take the new plan.

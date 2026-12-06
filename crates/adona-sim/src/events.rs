@@ -11,6 +11,7 @@
 //! thing itself is gone.
 
 use crate::catalog::{Grade, Speed};
+use crate::holding::ClaimEnd;
 use crate::ids::*;
 use crate::industry::{JobEnd, Shortage};
 use crate::ledger::Money;
@@ -207,6 +208,54 @@ pub enum EventKind {
         steward: StewardId,
         facility: ThingId,
         why: Shortage,
+    },
+    /// An actor became hostile to another, or stopped being so.
+    StanceSet {
+        actor: ActorId,
+        toward: ActorId,
+        hostile: bool,
+    },
+    /// Two actors who were at peace are at war, by the choice of `by`.
+    WarBegan {
+        by: ActorId,
+        on: ActorId,
+    },
+    /// Two actors who were at war are at peace: `by` was the last of them
+    /// to stop being hostile.
+    PeaceMade {
+        by: ActorId,
+        with: ActorId,
+    },
+    /// A party was told to hold the place it stands at.
+    PartyHolding {
+        party: PartyId,
+        place: PlaceId,
+    },
+    /// A party is no longer holding a place: it was stood down, set out,
+    /// or is gone.
+    PartyStoodDown {
+        party: PartyId,
+        place: PlaceId,
+    },
+    /// An actor began taking a place by holding it unopposed. The place
+    /// is theirs at `due` unless something changes first.
+    ClaimBegun {
+        place: PlaceId,
+        by: ActorId,
+        due: SimTime,
+    },
+    /// A claim ended before it came due.
+    ClaimLapsed {
+        place: PlaceId,
+        by: ActorId,
+        why: ClaimEnd,
+    },
+    /// Control of a place passed to `by`. `from` is `None` for ground
+    /// that was nobody's.
+    PlaceTaken {
+        place: PlaceId,
+        from: Option<ActorId>,
+        by: ActorId,
     },
     PartyFormed {
         party: PartyId,

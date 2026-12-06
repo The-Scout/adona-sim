@@ -12,8 +12,8 @@
 //! What stands at a place is described once, as a *kind* of site, and
 //! used wherever a site of that kind is wanted. A kind says who lives
 //! there, what is in the ground, what works stand there and whose they
-//! are, what standing instructions their owners have left, and what
-//! rounds set out from there. A kind is written without knowing where its
+//! are, what standing instructions their owners have left, what rounds
+//! set out from there and what garrison holds it. A kind is written without knowing where its
 //! sites will be, so it can say `@seat` for the seat of whichever realm a
 //! site falls in. A place can be put on the map by hand, or the scenario
 //! can ask for a map to be laid out from the seed and say how its sites
@@ -38,6 +38,7 @@ use crate::limits::Limits;
 use crate::places::{PeopleSpec, PlaceSpec, Position, Taxes};
 use crate::rounds::{Load, Stop};
 use crate::routes::{Distance, RouteSpec};
+use crate::rules::Rules;
 use crate::stewards::Duty;
 use crate::things::Holder;
 use crate::time::{Calendar, Span};
@@ -409,6 +410,16 @@ pub struct RoundSheet {
     pub stops: Vec<StopSheet>,
 }
 
+/// A party formed at every site of a kind and told to hold it. See
+/// [`crate::holding`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GarrisonSheet {
+    /// The keys of the kind's works that make up the party. They must
+    /// have one owner and be able to move.
+    pub members: Vec<String>,
+}
+
 /// A kind of site: everything that stands at a place of this kind when
 /// the world begins.
 ///
@@ -444,6 +455,8 @@ pub struct KindSheet {
     pub works: Vec<WorksSheet>,
     #[serde(default)]
     pub rounds: Vec<RoundSheet>,
+    #[serde(default)]
+    pub garrisons: Vec<GarrisonSheet>,
     #[serde(default)]
     pub stewards: Vec<StewardSheet>,
 }
@@ -563,6 +576,10 @@ pub struct Scenario {
     pub calendar: CalendarSheet,
     #[serde(default)]
     pub limits: Limits,
+    /// The settings that belong to the world as a whole. See
+    /// [`crate::rules`].
+    #[serde(default)]
+    pub rules: Rules,
     pub currencies: Vec<String>,
     #[serde(default)]
     pub modes: Vec<ModeSpec>,
@@ -581,6 +598,11 @@ pub struct Scenario {
     pub livings: Vec<LivingSheet>,
     #[serde(default)]
     pub actors: Vec<ActorSheet>,
+    /// Who begins at war. Each entry is a list of actors, every one of
+    /// them hostile to every other in the same list. See
+    /// [`crate::relations`].
+    #[serde(default)]
+    pub wars: Vec<Vec<String>>,
     #[serde(default)]
     pub kinds: Vec<KindSheet>,
     #[serde(default)]
@@ -909,7 +931,49 @@ impl<'a> Loader<'a> {
                 self.builder.issue(id, actor.funds).within(&within)?;
             }
         }
+        for (number, war) in scenario.wars.iter().enumerate() {
+            let within = format!("war {number}");
+            let mut sides = Vec::with_capacity(war.len());
+            for key in war {
+                sides.push(self.actor(key, &within)?);
+            }
+            for actor in &sides {
+                for toward in &sides {
+                    // Listing an actor twice, or the same two in two
+                    // wars, says nothing new and is let pass.
+                    if actor != toward && !self.builder.world().is_hostile(*actor, *toward) {
+                        self.builder.hostile(*actor, *toward).within(&within)?;
+                    }
+                }
+            }
+        }
         Ok(())
+    }
+
+    /// Forms a party at a site out of some of its kind's works.
+    fn band(
+        &mut self,
+        names: &[String],
+        works: &BTreeMap<&str, ThingId>,
+        place: PlaceId,
+        within: &str,
+    ) -> Result<PartyId, ScenarioError> {
+        let mut members = Vec::with_capacity(names.len());
+        for name in names {
+            let found = works.get(name.as_str()).copied();
+            members.push(found.ok_or_else(|| unknown("works", name, within))?);
+        }
+        let Some(first) = members.first() else {
+            return Err(invalid("a party needs at least one member", within));
+        };
+        let owner = self
+            .builder
+            .world()
+            .things()
+            .get(*first)
+            .within(within)?
+            .owner;
+        self.builder.party(owner, place, &members).within(within)
     }
 
     /// Who an owner's name inside a kind means at one site.
@@ -1104,22 +1168,7 @@ impl<'a> Loader<'a> {
             }
         }
         for round in &kind.rounds {
-            let mut members = Vec::with_capacity(round.carts.len());
-            for cart in &round.carts {
-                let found = works.get(cart.as_str()).copied();
-                members.push(found.ok_or_else(|| unknown("works", cart, within))?);
-            }
-            let Some(first) = members.first() else {
-                return Err(invalid("a round needs something to carry it", within));
-            };
-            let owner = self
-                .builder
-                .world()
-                .things()
-                .get(*first)
-                .within(within)?
-                .owner;
-            let party = self.builder.party(owner, place, &members).within(within)?;
+            let party = self.band(&round.carts, &works, place, within)?;
             let mut stops = Vec::with_capacity(round.stops.len());
             for stop in &round.stops {
                 let mut loads = Vec::with_capacity(stop.loads.len());
@@ -1137,6 +1186,10 @@ impl<'a> Loader<'a> {
                 });
             }
             self.builder.round(party, &stops).within(within)?;
+        }
+        for garrison in &kind.garrisons {
+            let party = self.band(&garrison.members, &works, place, within)?;
+            self.builder.hold(party).within(within)?;
         }
         for steward in &kind.stewards {
             let actor = self.who(&steward.actor, &locals, within)?;
@@ -1420,6 +1473,7 @@ impl Scenario {
             .within(within)?;
         let mut builder = WorldBuilder::new(self.seed, calendar);
         builder.limits(self.limits);
+        builder.rules(self.rules);
         let mut kinds: BTreeMap<&str, &KindSheet> = BTreeMap::new();
         for kind in &self.kinds {
             if kinds.insert(kind.key.as_str(), kind).is_some() {

@@ -32,6 +32,7 @@ use crate::check::{Rule, Violation};
 use crate::deposits::Deposit;
 use crate::dice::Dice;
 use crate::events::{Discard, Ending, Event, EventKind, EventSink, Reason};
+use crate::holding::Claim;
 use crate::ids::*;
 use crate::industry::Job;
 use crate::ledger::{Ledger, Money, Share};
@@ -41,6 +42,7 @@ use crate::parties::Party;
 use crate::places::{People, Place, PlaceSpec};
 use crate::rounds::Round;
 use crate::routes::Route;
+use crate::rules::Rules;
 use crate::stewards::Steward;
 use crate::things::{Added, Body, Holder, Origin, Things};
 use crate::time::{Calendar, SimTime, Span};
@@ -63,6 +65,8 @@ pub enum Wake {
     Review(StewardId),
     /// A party on a round has rested, or looks again for a way.
     Round(RoundId),
+    /// A place has been held unopposed for long enough to change hands.
+    Claim(PlaceId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,6 +112,19 @@ pub struct World {
     pub(crate) rounds: BTreeMap<RoundId, Round>,
     /// Which round each party is on. Derived from `rounds`.
     pub(crate) rounds_by: BTreeMap<PartyId, RoundId>,
+    /// The settings that belong to the world as a whole.
+    pub(crate) rules: Rules,
+    /// Who has chosen to be hostile to whom. Two actors are at war while
+    /// either pair is here.
+    pub(crate) hostile: BTreeSet<(ActorId, ActorId)>,
+    /// The parties under orders to hold the place they stand at, by
+    /// place, with whose each is. The owner is copied from the party so
+    /// that who holds a place can be read without visiting every party
+    /// there.
+    #[serde(with = "crate::pairs")]
+    pub(crate) holding: BTreeMap<(PlaceId, PartyId), ActorId>,
+    /// Places being taken, by place.
+    pub(crate) claims: BTreeMap<PlaceId, Claim>,
     pub(crate) agenda: Agenda<Wake>,
     /// How big and busy this world may get on this machine. Not part of
     /// the state for the same reason as the outbox: see [`crate::limits`].
@@ -152,6 +169,10 @@ impl World {
             stewards_by: BTreeMap::new(),
             rounds: BTreeMap::new(),
             rounds_by: BTreeMap::new(),
+            rules: Rules::default(),
+            hostile: BTreeSet::new(),
+            holding: BTreeMap::new(),
+            claims: BTreeMap::new(),
             agenda: Agenda::default(),
             limits: Limits::default(),
             outbox: Vec::new(),
@@ -341,6 +362,7 @@ impl World {
             Wake::Shopping(place) => self.run_shopping(place, key),
             Wake::Review(steward) => self.run_review(steward, key),
             Wake::Round(round) => self.run_round(round, key),
+            Wake::Claim(place) => self.run_claim(place, key),
         }
     }
 
@@ -737,6 +759,8 @@ impl World {
         self.find_household_violations(&mut out, &mut waiting);
         self.find_steward_violations(&mut out, &mut waiting);
         self.find_round_violations(&mut out, &mut waiting);
+        self.find_relation_violations(&mut out);
+        self.find_holding_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(

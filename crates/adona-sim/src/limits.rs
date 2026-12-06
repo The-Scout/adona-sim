@@ -54,6 +54,8 @@ pub enum Resource {
     Stewards,
     /// Parties on a round of stops.
     Rounds,
+    /// Hostilities: one actor's choice to be hostile to another.
+    Hostilities,
     /// Wakes booked on the agenda at one time.
     BookedWakes,
     /// Events produced by commands and not yet taken by the host.
@@ -84,6 +86,7 @@ impl Resource {
             Resource::Orders => "offers and bids",
             Resource::Stewards => "stewards",
             Resource::Rounds => "rounds",
+            Resource::Hostilities => "hostilities between actors",
             Resource::BookedWakes => "booked wakes",
             Resource::PendingEvents => "events waiting to be collected",
             Resource::WakesPerAdvance => "wakes in one advance",
@@ -108,6 +111,7 @@ impl Resource {
             | Resource::Orders
             | Resource::Stewards
             | Resource::Rounds
+            | Resource::Hostilities
             | Resource::BookedWakes => "raise the limit or make the world smaller to go on",
             Resource::PendingEvents => "collect the events to go on",
             Resource::WakesPerAdvance => "advance again to carry on",
@@ -157,6 +161,8 @@ pub struct Limits {
     pub stewards: u64,
     /// Parties on a round of stops.
     pub rounds: u64,
+    /// Hostilities: one actor's choice to be hostile to another.
+    pub hostilities: u64,
     /// Wakes booked on the agenda at one time.
     pub booked_wakes: u64,
     /// Events produced by commands that the host has not yet collected.
@@ -194,6 +200,9 @@ impl Default for Limits {
             // A steward is a short list of duties and one booked wake.
             stewards: 200_000,
             rounds: 100_000,
+            // Two ids each. Enough for a few hundred actors all at war
+            // with one another, both ways.
+            hostilities: 200_000,
             booked_wakes: 1_000_000,
             pending_events: 100_000,
             // Around a second of work in an unoptimized build and a
@@ -222,6 +231,7 @@ impl Limits {
             orders: u64::MAX,
             stewards: u64::MAX,
             rounds: u64::MAX,
+            hostilities: u64::MAX,
             booked_wakes: u64::MAX,
             pending_events: u64::MAX,
             wakes_per_advance: u64::MAX,
@@ -245,6 +255,7 @@ impl Limits {
             Resource::Orders => self.orders,
             Resource::Stewards => self.stewards,
             Resource::Rounds => self.rounds,
+            Resource::Hostilities => self.hostilities,
             Resource::BookedWakes => self.booked_wakes,
             Resource::PendingEvents => self.pending_events,
             Resource::WakesPerAdvance => self.wakes_per_advance,
@@ -266,7 +277,7 @@ const GROWS_IN_PLAY: [Resource; 5] = [
 ];
 
 /// Every kind of record a world is made of.
-const RECORDS: [Resource; 12] = [
+const RECORDS: [Resource; 13] = [
     Resource::Definitions,
     Resource::Actors,
     Resource::Places,
@@ -278,6 +289,7 @@ const RECORDS: [Resource; 12] = [
     Resource::Orders,
     Resource::Stewards,
     Resource::Rounds,
+    Resource::Hostilities,
     Resource::BookedWakes,
 ];
 
@@ -313,6 +325,7 @@ impl World {
             Resource::Orders => as_count(self.orders.len()),
             Resource::Stewards => as_count(self.stewards.len()),
             Resource::Rounds => as_count(self.rounds.len()),
+            Resource::Hostilities => as_count(self.hostile.len()),
             Resource::BookedWakes => as_count(self.agenda.len()),
             Resource::PendingEvents => as_count(self.outbox.len()),
             Resource::WakesPerAdvance

@@ -48,8 +48,9 @@ in the workspace while that happens:
   nothing to disk.
 - **[`scenarios/`](scenarios)** — scenario files. `three_leagues.json` is a
   small made-up one that shows the format: three leagues on a generated
-  map, each with towns that feed and clothe themselves and a quarry that
-  is supplied from, and carts its stone to, the league's seat.
+  map, at war with one another, each with garrisoned towns that feed and
+  clothe themselves and an unguarded quarry that is supplied from, and
+  carts its stone to, the league's seat.
 - **[`crates/adona-game`](crates/adona-game)** — a small Bevy app that
   renders a strategic observer view over the (for now, legacy) simulation:
   a map of sites, convoys, and formations, plus panels for treasuries,
@@ -115,11 +116,24 @@ set distance apart, joined by routes that never cross, and shared out among
 realms that each get a seat and the ground near it, with what lies beyond
 everyone's reach left unclaimed.
 
-Still to move over from the legacy crate, roughly in this order: war, what
-each actor knows, faction decision-making, and contracts. Until then, the
-legacy crate is the one with a war in it. Goods in the new one move
-between places by hand or on a round somebody set up; nothing yet decides
-for itself that a round is needed.
+The first piece of war is in: who is at war, and how ground changes
+hands. Each actor says for itself whether it is hostile to another, and
+two are at war while either is, so one can start a war and it takes both
+to end it. A party can be told to hold the place it stands at. Ground that
+is nobody's goes to the first to hold it. Ground that is someone's goes to
+an enemy who holds it unopposed for a time the scenario sets; the owner
+holding it too, or a second enemy turning up, stops the clock, and a claim
+that is interrupted starts again from nothing. Taking a place changes who
+controls it: who its taxes go to and who may dig its ground. In the
+shipped scenario a league that marches a watch onto an enemy's unguarded
+quarry has it five days later, and the quarry's old owner can no longer
+cut stone there.
+
+Still to move over from the legacy crate, roughly in this order: the rest
+of war (fighting, what a garrison costs, supply), what each actor knows,
+faction decision-making, and contracts. Until then nothing in the new core
+fights, and nothing decides for itself to march, to garrison or to set up
+a round: those happen by command or because the scenario starts that way.
 
 ## Safety limits
 

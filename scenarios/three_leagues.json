@@ -1,6 +1,7 @@
 {
   "seed": 2026,
   "calendar": { "seconds_per_day": 86400, "days_per_year": 360 },
+  "rules": { "claim_after": 432000 },
   "currencies": ["coin"],
   "modes": [{ "key": "road", "name": "Road" }],
   "methods": [
@@ -41,7 +42,8 @@
       "slots": [{ "key": "saw", "accepts": ["saw"] }],
       "capacity": { "quarrying": 1 }
     },
-    { "key": "cart", "name": "Stone cart", "mass": 400000, "carries": 2000000, "speeds": { "road": 2000 } }
+    { "key": "cart", "name": "Stone cart", "mass": 400000, "carries": 2000000, "speeds": { "road": 2000 } },
+    { "key": "watch", "name": "Watch company", "mass": 2000000, "speeds": { "road": 1500 } }
   ],
   "recipes": [
     {
@@ -102,6 +104,7 @@
     { "key": "east", "name": "Eastern League", "currency": "coin", "funds": 600000, "tags": ["league"] },
     { "key": "west", "name": "Western League", "currency": "coin", "funds": 600000, "tags": ["league"] }
   ],
+  "wars": [["north", "east", "west"]],
   "kinds": [
     {
       "key": "town",
@@ -126,8 +129,10 @@
         { "key": "fields", "owner": "@controller", "design": "wheatland" },
         { "key": "flax", "owner": "@controller", "design": "flaxland" },
         { "key": "bakery", "owner": "@bakers", "design": "bakery" },
-        { "key": "loom", "owner": "@weavers", "design": "loom" }
+        { "key": "loom", "owner": "@weavers", "design": "loom" },
+        { "key": "watch", "owner": "@controller", "design": "watch" }
       ],
+      "garrisons": [{ "members": ["watch"] }],
       "stewards": [
         {
           "actor": "@controller",
@@ -216,7 +221,14 @@
         }
       ]
     },
-    { "key": "post", "name": "Post", "tags": ["post"] },
+    {
+      "key": "post",
+      "name": "Post",
+      "tags": ["post"],
+      "works": [{ "key": "watch", "owner": "@controller", "design": "watch" }],
+      "garrisons": [{ "members": ["watch"] }]
+    },
+    { "key": "crossroads", "name": "Crossroads", "tags": ["crossroads"] },
     {
       "key": "ruin",
       "name": "Ruin",
@@ -226,7 +238,7 @@
     { "key": "waste", "name": "Waste" }
   ],
   "places": [
-    { "key": "crossing", "name": "The Crossing", "position": { "x": 200000, "y": 150000 }, "kind": "post" }
+    { "key": "crossing", "name": "The Crossing", "position": { "x": 200000, "y": 150000 }, "kind": "crossroads" }
   ],
   "map": {
     "layout": {

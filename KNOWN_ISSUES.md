@@ -20,6 +20,21 @@ what is done). Until war lands there, the viewer and the demo run on
   the treasury, so prices are set by what buyers can afford and never by
   what a seller asks. That keeps money going round, and it means a seller
   never holds out for a better price than its floor.
+- Nothing fights. A party told to hold a place stops an enemy's claim by
+  being there and holding too, whatever the two parties are made of, and
+  a single cart can hold a town against an army. Strength, engagements
+  and losses are the next piece of war.
+- Holding costs nothing. A garrison draws no pay and uses no supplies, so
+  there is no reason yet not to garrison everything.
+- Taking a place changes who controls it and nothing else. The works
+  there still belong to whoever owned them, and their owner's stewards
+  and rounds carry on there as far as the rules let them (they can no
+  longer dig the ground). Nothing is seized.
+- A scenario can put a garrison on ground that is nobody's, and that
+  ground is then its owner's from the start. Building on free ground does
+  not claim it yet, because nothing can be built yet.
+- Being at war does not stop two actors trading with each other or using
+  the same road, and parties of enemies pass each other untouched.
 - Goods move between places only by hand or on a round that somebody set
   up. A round is a fixed timetable: it does not look for a better price
   elsewhere, pick its own stops, or add carts when one is not enough, and

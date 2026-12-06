@@ -29,6 +29,7 @@ use crate::market::{Placed, Terms};
 use crate::places::PlaceSpec;
 use crate::rounds::Stop;
 use crate::routes::RouteSpec;
+use crate::rules::Rules;
 use crate::stewards::Duty;
 use crate::things::{Body, Holder, Origin};
 use crate::time::{Calendar, Span};
@@ -242,6 +243,24 @@ impl WorldBuilder {
         duties: &[Duty],
     ) -> Result<StewardId, SimError> {
         self.world.instruct(actor, place, every, duties)
+    }
+
+    /// Sets the rules the world as a whole runs by. Call it before
+    /// anything is told to hold ground: a rule applies to what happens
+    /// after it is set.
+    pub fn rules(&mut self, rules: Rules) {
+        self.world.rules = rules;
+    }
+
+    /// Starts the scenario with `actor` hostile to `toward`. For a war
+    /// both sides mean, say it both ways.
+    pub fn hostile(&mut self, actor: ActorId, toward: ActorId) -> Result<(), SimError> {
+        self.world.set_stance(actor, toward, true)
+    }
+
+    /// Starts the scenario with a party holding the place it stands at.
+    pub fn hold(&mut self, party: PartyId) -> Result<(), SimError> {
+        self.world.hold(party)
     }
 
     /// Starts the scenario with a party already on a round of stops.

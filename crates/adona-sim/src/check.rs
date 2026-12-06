@@ -54,6 +54,11 @@ pub enum Rule {
     AgendaMatchesProcesses,
     /// Lookup structures say the same thing as the records they summarise.
     IndexesAgree,
+    /// Every party listed as holding a place is standing there, and each
+    /// place's control and claims are what its holders make them: free
+    /// ground with one holder has been taken, a claim runs exactly where
+    /// one enemy of the controller holds unopposed, and nowhere else.
+    GroundIsReckoned,
     /// The id counter is ahead of every id in use.
     IdsAreUnique,
 }

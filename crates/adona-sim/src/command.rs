@@ -142,6 +142,14 @@ pub enum Action {
     Travel { party: PartyId, steps: Vec<Step> },
     /// Stop a moving party where it is and drop the rest of its journey.
     Halt { party: PartyId },
+    /// Have a party hold the place it stands at, until it is stood down
+    /// or leaves. Holding is what takes ground and what keeps it.
+    Hold { party: PartyId },
+    /// Have a party stop holding the place it stands at.
+    StandDown { party: PartyId },
+    /// Become hostile to another actor, or stop being so. Two actors are
+    /// at war while either is hostile to the other.
+    SetStance { toward: ActorId, hostile: bool },
 }
 
 impl Action {
@@ -173,6 +181,15 @@ impl Action {
             // Room for the steward itself is seen to where it is known
             // whether there is one already.
             Action::Instruct { .. } | Action::SetRound { .. } => &[],
+            // Any change to who holds a place, or who is at war, can set
+            // a claim running, and a claim books a wake.
+            Action::Hold { .. }
+            | Action::StandDown { .. }
+            | Action::LeaveParty { .. }
+            | Action::SetStance { hostile: false, .. } => &[Resource::BookedWakes],
+            Action::SetStance { hostile: true, .. } => {
+                &[Resource::Hostilities, Resource::BookedWakes]
+            }
             Action::Pay { .. }
             | Action::Give { quantity: None, .. }
             | Action::Stow { quantity: None, .. }
@@ -183,7 +200,6 @@ impl Action {
             | Action::StopJob { .. }
             | Action::SetTaxes { .. }
             | Action::JoinParty { .. }
-            | Action::LeaveParty { .. }
             | Action::Halt { .. } => &[],
         }
     }
@@ -440,6 +456,20 @@ impl World {
             Action::Halt { party } => {
                 self.own_party(actor, *party)?;
                 self.halt(*party)?;
+                Receipt::Done
+            }
+            Action::Hold { party } => {
+                self.own_party(actor, *party)?;
+                self.hold(*party)?;
+                Receipt::Done
+            }
+            Action::StandDown { party } => {
+                self.own_party(actor, *party)?;
+                self.stand_down(*party)?;
+                Receipt::Done
+            }
+            Action::SetStance { toward, hostile } => {
+                self.set_stance(actor, *toward, *hostile)?;
                 Receipt::Done
             }
         };

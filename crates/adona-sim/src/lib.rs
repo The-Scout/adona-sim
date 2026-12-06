@@ -37,6 +37,11 @@
 //!   round of stops, setting down and taking up its owner's goods on a
 //!   timetable. It moves at its own speed along real routes and carries
 //!   what it can hold. See [`rounds`].
+//! - **Ground is held, not painted.** Actors are at peace until one of
+//!   them chooses otherwise. A place changes hands when an enemy of
+//!   whoever controls it keeps a party holding it, unopposed, for a set
+//!   time; ground that is nobody's goes to the first to hold it. See
+//!   [`relations`] and [`holding`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -72,6 +77,7 @@ pub mod deposits;
 pub mod dice;
 pub mod error;
 pub mod events;
+pub mod holding;
 pub mod households;
 pub mod ids;
 pub mod industry;
@@ -82,8 +88,10 @@ pub mod market;
 mod pairs;
 pub mod parties;
 pub mod places;
+pub mod relations;
 pub mod rounds;
 pub mod routes;
+pub mod rules;
 pub mod scenario;
 pub mod snapshot;
 pub mod stewards;

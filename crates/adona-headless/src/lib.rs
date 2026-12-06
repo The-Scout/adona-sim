@@ -27,7 +27,7 @@ use adona_sim::market::Ware;
 use adona_sim::time::SimTime;
 use adona_sim::{Scenario, SimError, World};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::time::Instant;
 
@@ -107,6 +107,8 @@ struct Tally {
     arrivals: u64,
     /// Times a round found no way to its next stop.
     blocked: u64,
+    /// Places that passed from one controller to another, or to a first.
+    taken: u64,
 }
 
 impl EventSink for Tally {
@@ -151,6 +153,7 @@ impl EventSink for Tally {
             }
             EventKind::PartyArrived { .. } => self.arrivals = self.arrivals.saturating_add(1),
             EventKind::RoundBlocked { .. } => self.blocked = self.blocked.saturating_add(1),
+            EventKind::PlaceTaken { .. } => self.taken = self.taken.saturating_add(1),
             _ => {}
         }
     }
@@ -259,6 +262,28 @@ fn report(world: &World, tally: &Tally, out: &mut dyn Write) -> io::Result<()> {
             out,
             "  Rounds found no way to their next stop {} times.",
             grouped(i128::from(tally.blocked))
+        )?;
+    }
+    if tally.taken > 0 {
+        writeln!(
+            out,
+            "  {} places changed hands.",
+            grouped(i128::from(tally.taken))
+        )?;
+    }
+    // Each war once, whichever side is hostile. Counted for the report
+    // only, and bounded by the world's limit on hostilities.
+    let wars: BTreeSet<(ActorId, ActorId)> = world
+        .hostilities()
+        .map(|(a, b)| (a.min(b), a.max(b)))
+        .collect();
+    if !wars.is_empty() {
+        writeln!(
+            out,
+            "  {} pairs of actors are at war. {} parties are holding ground, and {} places are being taken.",
+            grouped(i128::try_from(wars.len()).unwrap_or(i128::MAX)),
+            grouped(i128::try_from(world.holds().len()).unwrap_or(i128::MAX)),
+            grouped(i128::try_from(world.claims().len()).unwrap_or(i128::MAX)),
         )?;
     }
     if tally.ground_emptied > 0 {
