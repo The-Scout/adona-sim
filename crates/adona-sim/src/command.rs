@@ -21,7 +21,9 @@ use crate::market::{Closing, Placed, Terms, Ware};
 use crate::parties::Whereabouts;
 use crate::places::Taxes;
 use crate::routes::Step;
+use crate::stewards::Duty;
 use crate::things::Holder;
+use crate::time::Span;
 use crate::world::World;
 use crate::SimError;
 use serde::{Deserialize, Serialize};
@@ -97,9 +99,27 @@ pub enum Action {
         quantity: u64,
         price: Money,
     },
+    /// Sell one's own goods at once to whoever is bidding at the place
+    /// where they lie, for no less than `price` a unit and at the bidders'
+    /// prices. What the bids will not take stays where it is, and nothing
+    /// is left standing on the market.
+    Sell {
+        thing: ThingId,
+        quantity: Option<u64>,
+        price: Money,
+    },
     /// Take back one's own offer or bid. The goods or the money that were
     /// set aside for it are free again.
     Withdraw { order: OrderId },
+    /// Leave standing instructions with a steward at a place, replacing
+    /// any left there before. The steward looks things over every `every`
+    /// and sees to the duties in the order given. An empty list ends the
+    /// instructions there.
+    Instruct {
+        place: PlaceId,
+        every: Span,
+        duties: Vec<Duty>,
+    },
     /// Change what the controller of a place takes of the money that
     /// changes hands there.
     SetTaxes { place: PlaceId, taxes: Taxes },
@@ -140,8 +160,12 @@ impl Action {
             // A trade can leave the buyer with a new pile, and what does
             // not trade stands as a new order.
             Action::Offer { .. } | Action::Bid { .. } => &[Resource::Orders, Resource::Things],
-            // Goods coming back off a stall can become a new pile.
-            Action::Withdraw { .. } => &[Resource::Things],
+            // Goods coming back off a stall can become a new pile, and so
+            // can goods sold or a withdrawn bid's worth returned.
+            Action::Withdraw { .. } | Action::Sell { .. } => &[Resource::Things],
+            // Room for the steward itself is seen to where it is known
+            // whether there is one already.
+            Action::Instruct { .. } => &[],
             Action::Pay { .. }
             | Action::Give { quantity: None, .. }
             | Action::Stow { quantity: None, .. }
@@ -170,6 +194,8 @@ pub enum Receipt {
     Job(JobId),
     /// What became of an offer or a bid.
     Order(Placed),
+    /// The steward that has the instructions.
+    Steward(StewardId),
 }
 
 /// Where something is for the purpose of "are these together?".
@@ -292,7 +318,27 @@ impl World {
                 price,
             } => {
                 self.owned_loose(actor, *thing)?;
-                Receipt::Order(self.offer(actor, *thing, *quantity, *price)?)
+                Receipt::Order(self.offer(actor, *thing, *quantity, *price, true)?)
+            }
+            Action::Sell {
+                thing,
+                quantity,
+                price,
+            } => {
+                self.owned_loose(actor, *thing)?;
+                Receipt::Order(self.offer(actor, *thing, *quantity, *price, false)?)
+            }
+            Action::Instruct {
+                place,
+                every,
+                duties,
+            } => {
+                if duties.is_empty() {
+                    self.dismiss(actor, *place)?;
+                    Receipt::Done
+                } else {
+                    Receipt::Steward(self.instruct(actor, *place, *every, duties)?)
+                }
             }
             Action::Bid {
                 place,

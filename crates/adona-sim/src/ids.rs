@@ -102,6 +102,10 @@ define_id!(
     /// shop for it.
     LivingId
 );
+define_id!(
+    /// The standing instructions an actor has left at one place.
+    StewardId
+);
 
 /// The world's single id counter.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

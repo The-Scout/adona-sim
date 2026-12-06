@@ -474,14 +474,17 @@ impl World {
 
     /// Sets a thing out for sale at the place where it lies. `quantity`
     /// picks part of a pile; `None` means all of it, and is the only choice
-    /// for an individual object. Whatever does not sell at once is moved to
-    /// the place's stalls and stands there as an offer.
+    /// for an individual object. With `stands`, whatever does not sell at
+    /// once is moved to the place's stalls and stands there as an offer;
+    /// without it, what the standing bids will not take stays where it is
+    /// and nothing is left on the market.
     pub(crate) fn offer(
         &mut self,
         actor: ActorId,
         thing: ThingId,
         quantity: Option<u64>,
         price: Money,
+        stands: bool,
     ) -> Result<Placed, SimError> {
         if !price.is_positive() {
             return Err(SimError::NoPrice);
@@ -561,7 +564,7 @@ impl World {
             left = left.checked_sub(fill.quantity).ok_or(SimError::Overflow)?;
         }
         let traded = selling.saturating_sub(left);
-        if left == 0 {
+        if left == 0 || !stands {
             return Ok(Placed {
                 standing: None,
                 traded,

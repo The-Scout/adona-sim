@@ -12,11 +12,12 @@
 
 use crate::catalog::{Grade, Speed};
 use crate::ids::*;
-use crate::industry::JobEnd;
+use crate::industry::{JobEnd, Shortage};
 use crate::ledger::Money;
 use crate::market::{Closing, Order, Ware};
 use crate::places::Taxes;
 use crate::routes::Distance;
+use crate::stewards::Duty;
 use crate::things::{Holder, Thing};
 use crate::time::SimTime;
 use serde::{Deserialize, Serialize};
@@ -165,6 +166,29 @@ pub enum EventKind {
     TaxesSet {
         place: PlaceId,
         taxes: Taxes,
+    },
+    /// An actor left standing instructions at a place, or changed them.
+    StewardInstructed {
+        steward: StewardId,
+        actor: ActorId,
+        place: PlaceId,
+    },
+    /// A steward has nothing left to see to and is gone.
+    StewardDismissed {
+        steward: StewardId,
+    },
+    /// A duty was dropped because what it was about is no longer the
+    /// actor's to direct at that place.
+    DutyLapsed {
+        steward: StewardId,
+        duty: Duty,
+    },
+    /// A steward could not get works going, for a reason it had not
+    /// already given.
+    WorksIdle {
+        steward: StewardId,
+        facility: ThingId,
+        why: Shortage,
     },
     PartyFormed {
         party: PartyId,

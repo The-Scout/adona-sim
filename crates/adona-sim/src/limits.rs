@@ -50,6 +50,8 @@ pub enum Resource {
     Jobs,
     /// Offers and bids standing in the world's markets.
     Orders,
+    /// Sets of standing instructions left with stewards.
+    Stewards,
     /// Wakes booked on the agenda at one time.
     BookedWakes,
     /// Events produced by commands and not yet taken by the host.
@@ -58,6 +60,8 @@ pub enum Resource {
     WakesPerAdvance,
     /// Steps in one journey order.
     JourneySteps,
+    /// Duties in one steward's instructions.
+    Duties,
     /// Bytes in one snapshot.
     SnapshotBytes,
 }
@@ -74,10 +78,12 @@ impl Resource {
             Resource::Parties => "parties",
             Resource::Jobs => "jobs",
             Resource::Orders => "offers and bids",
+            Resource::Stewards => "stewards",
             Resource::BookedWakes => "booked wakes",
             Resource::PendingEvents => "events waiting to be collected",
             Resource::WakesPerAdvance => "wakes in one advance",
             Resource::JourneySteps => "steps in one journey",
+            Resource::Duties => "duties for one steward",
             Resource::SnapshotBytes => "bytes in one snapshot",
         }
     }
@@ -94,10 +100,12 @@ impl Resource {
             | Resource::Parties
             | Resource::Jobs
             | Resource::Orders
+            | Resource::Stewards
             | Resource::BookedWakes => "raise the limit or make the world smaller to go on",
             Resource::PendingEvents => "collect the events to go on",
             Resource::WakesPerAdvance => "advance again to carry on",
             Resource::JourneySteps => "give a shorter order",
+            Resource::Duties => "give fewer instructions at once",
             Resource::SnapshotBytes => "raise the limit to save or load it",
         }
     }
@@ -137,6 +145,8 @@ pub struct Limits {
     pub jobs: u64,
     /// Offers and bids standing in the world's markets.
     pub orders: u64,
+    /// Sets of standing instructions left with stewards.
+    pub stewards: u64,
     /// Wakes booked on the agenda at one time.
     pub booked_wakes: u64,
     /// Events produced by commands that the host has not yet collected.
@@ -145,6 +155,9 @@ pub struct Limits {
     pub wakes_per_advance: u64,
     /// Steps in one journey order.
     pub journey_steps: u64,
+    /// Duties in one steward's instructions: what one review may have to
+    /// work through.
+    pub duties: u64,
     /// Bytes in one snapshot, whether being taken or being read back.
     pub snapshot_bytes: u64,
 }
@@ -166,12 +179,15 @@ impl Default for Limits {
             // An order with its places in the books is a few hundred
             // bytes, so this many is about a hundred megabytes.
             orders: 400_000,
+            // A steward is a short list of duties and one booked wake.
+            stewards: 200_000,
             booked_wakes: 1_000_000,
             pending_events: 100_000,
             // Around a second of work in an unoptimized build and a
             // fraction of that in an optimized one.
             wakes_per_advance: 250_000,
             journey_steps: 1_024,
+            duties: 64,
             snapshot_bytes: 512 * 1024 * 1024,
         }
     }
@@ -190,10 +206,12 @@ impl Limits {
             parties: u64::MAX,
             jobs: u64::MAX,
             orders: u64::MAX,
+            stewards: u64::MAX,
             booked_wakes: u64::MAX,
             pending_events: u64::MAX,
             wakes_per_advance: u64::MAX,
             journey_steps: u64::MAX,
+            duties: u64::MAX,
             snapshot_bytes: u64::MAX,
         }
     }
@@ -209,10 +227,12 @@ impl Limits {
             Resource::Parties => self.parties,
             Resource::Jobs => self.jobs,
             Resource::Orders => self.orders,
+            Resource::Stewards => self.stewards,
             Resource::BookedWakes => self.booked_wakes,
             Resource::PendingEvents => self.pending_events,
             Resource::WakesPerAdvance => self.wakes_per_advance,
             Resource::JourneySteps => self.journey_steps,
+            Resource::Duties => self.duties,
             Resource::SnapshotBytes => self.snapshot_bytes,
         }
     }
@@ -228,7 +248,7 @@ const GROWS_IN_PLAY: [Resource; 5] = [
 ];
 
 /// Every kind of record a world is made of.
-const RECORDS: [Resource; 10] = [
+const RECORDS: [Resource; 11] = [
     Resource::Definitions,
     Resource::Actors,
     Resource::Places,
@@ -238,6 +258,7 @@ const RECORDS: [Resource; 10] = [
     Resource::Parties,
     Resource::Jobs,
     Resource::Orders,
+    Resource::Stewards,
     Resource::BookedWakes,
 ];
 
@@ -271,9 +292,13 @@ impl World {
             Resource::Parties => as_count(self.parties.len()),
             Resource::Jobs => as_count(self.jobs.len()),
             Resource::Orders => as_count(self.orders.len()),
+            Resource::Stewards => as_count(self.stewards.len()),
             Resource::BookedWakes => as_count(self.agenda.len()),
             Resource::PendingEvents => as_count(self.outbox.len()),
-            Resource::WakesPerAdvance | Resource::JourneySteps | Resource::SnapshotBytes => 0,
+            Resource::WakesPerAdvance
+            | Resource::JourneySteps
+            | Resource::Duties
+            | Resource::SnapshotBytes => 0,
         }
     }
 

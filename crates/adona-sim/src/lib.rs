@@ -28,6 +28,11 @@
 //!   what they need, and go short when it is not there. Whoever controls
 //!   a place takes a share of the sales and wages paid in it. Nobody's
 //!   treasury is topped up from nowhere. See [`households`].
+//! - **Standing instructions have no powers of their own.** An actor can
+//!   leave a steward to keep works going, sell what they make and keep
+//!   them supplied. Everything it does is something the actor could have
+//!   ordered by hand at that moment, under the same rules. See
+//!   [`stewards`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -75,6 +80,7 @@ pub mod parties;
 pub mod places;
 pub mod routes;
 pub mod snapshot;
+pub mod stewards;
 pub mod storage;
 pub mod things;
 pub mod time;

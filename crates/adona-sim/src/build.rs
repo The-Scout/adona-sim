@@ -28,8 +28,9 @@ use crate::limits::{Limits, Resource};
 use crate::market::{Placed, Terms};
 use crate::places::PlaceSpec;
 use crate::routes::RouteSpec;
+use crate::stewards::Duty;
 use crate::things::{Body, Holder, Origin};
-use crate::time::Calendar;
+use crate::time::{Calendar, Span};
 use crate::world::World;
 use crate::SimError;
 
@@ -218,7 +219,7 @@ impl WorldBuilder {
         let owner = self.world.things().get(thing)?.owner;
         self.world.room_for(Resource::Orders)?;
         self.world.room_for(Resource::Things)?;
-        self.world.offer(owner, thing, quantity, price)
+        self.world.offer(owner, thing, quantity, price, true)
     }
 
     /// Starts the scenario with a bid already standing. The bidder's
@@ -227,6 +228,19 @@ impl WorldBuilder {
         self.world.room_for(Resource::Orders)?;
         self.world.room_for(Resource::Things)?;
         self.world.bid(actor, terms, false)
+    }
+
+    /// Starts the scenario with standing instructions already left by an
+    /// actor at a place. The first review comes one interval after the
+    /// start.
+    pub fn steward(
+        &mut self,
+        actor: ActorId,
+        place: PlaceId,
+        every: Span,
+        duties: &[Duty],
+    ) -> Result<StewardId, SimError> {
+        self.world.instruct(actor, place, every, duties)
     }
 
     /// Finishes the build. Fails if the starting situation breaks any of the

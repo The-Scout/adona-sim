@@ -28,6 +28,7 @@ use adona_sim::ledger::{Money, Share};
 use adona_sim::limits::Resource;
 use adona_sim::market::{Side, Stand, Ware};
 use adona_sim::places::{PeopleSpec, PlaceSpec, Position, Taxes};
+use adona_sim::stewards::Duty;
 use adona_sim::things::{Body, Holder};
 use adona_sim::time::{Calendar, SimTime, Span};
 use adona_sim::{Action, Receipt, SimError, World, WorldBuilder};
@@ -541,6 +542,123 @@ fn ten_years_of_trade_conserve_money_and_keep_it_moving() {
     // And nobody ends up with all of it. Everyone still has money to work
     // with at the end of every year, and nobody's best year in the second
     // five is meaningfully better than their best in the first five.
+    for (who, (name, _)) in everyone.iter().enumerate() {
+        let held: Vec<i64> = wealth.iter().map(|year| year[who]).collect();
+        assert!(
+            held.iter().all(|amount| *amount > supply / 50),
+            "{name} ran dry: {held:?}"
+        );
+        let early = held[..5].iter().max().unwrap();
+        let late = held[5..].iter().max().unwrap();
+        assert!(
+            late * 100 <= early * 105,
+            "{name} keeps getting richer: {held:?}"
+        );
+    }
+}
+
+/// Leaves each maker's owner a steward in the town with the same three
+/// rules as standing instructions: sell what is bid for, keep two runs
+/// of supplies on order with a twentieth of the bank behind them, and
+/// make to stock.
+fn leave_instructions(world: &mut World, realm: &Realm) {
+    let mut duties: std::collections::BTreeMap<ActorId, Vec<Duty>> = Default::default();
+    for maker in &realm.makers {
+        let list = duties.entry(maker.actor).or_default();
+        list.push(Duty::Sell {
+            commodity: maker.product,
+            keep: 0,
+            floor: Money(1),
+        });
+        if let Some((input, a_run)) = maker.uses {
+            list.push(Duty::Buy {
+                commodity: input,
+                at_least: Grade(0),
+                upto: 2 * a_run,
+                spends: Share(500),
+            });
+        }
+    }
+    // Making comes last, so that a review's takings pay its wages.
+    for maker in &realm.makers {
+        duties.entry(maker.actor).or_default().push(Duty::Make {
+            facility: maker.facility,
+            recipe: maker.recipe,
+            upto: maker.enough(),
+            from: maker.low(),
+        });
+    }
+    for (actor, duties) in duties {
+        let instruct = Action::Instruct {
+            place: realm.town,
+            every: Span(DAY),
+            duties,
+        };
+        world.apply(&by(actor, instruct)).unwrap();
+    }
+    world.take_events();
+}
+
+#[test]
+fn the_same_town_runs_for_ten_years_on_standing_instructions() {
+    let (mut world, realm) = realm();
+    let supply = total_money(&world);
+    leave_instructions(&mut world, &realm);
+    let everyone = [
+        ("council", realm.council),
+        ("growers", realm.growers),
+        ("weavers", realm.weavers),
+        ("townsfolk", realm.townsfolk),
+    ];
+
+    // Nobody gives an order after this: the years go by on their own.
+    let mut tallies: Vec<Tally> = Vec::new();
+    let mut wealth: Vec<Vec<i64>> = Vec::new();
+    let mut records_after_first_year = 0;
+    for year in 1..=10 {
+        let mut tally = Tally::default();
+        world
+            .advance(SimTime(year * YEAR_DAYS * DAY), &mut tally)
+            .unwrap();
+        world
+            .check()
+            .unwrap_or_else(|violations| panic!("year {year}: {violations:?}"));
+        assert_eq!(total_money(&world), supply, "year {year}");
+        assert_eq!(world.commands_applied(), 3);
+        tallies.push(tally);
+        wealth.push(
+            everyone
+                .iter()
+                .map(|(_, actor)| world.funds(*actor).unwrap().0 + world.held(*actor).unwrap().0)
+                .collect(),
+        );
+        if year == 1 {
+            records_after_first_year = world.things().len();
+        }
+        assert_eq!(world.things().len(), records_after_first_year);
+        // The people's two bids and one each for the firms' supplies.
+        assert!(world.count(Resource::Orders) <= 4);
+        // The shopping day, three reviews and four works.
+        assert!(world.agenda().len() <= 8);
+        assert_eq!(world.count(Resource::Stewards), 3);
+    }
+
+    assert!(tallies[0].went_without > 0);
+    for (index, tally) in tallies.iter().enumerate().skip(1) {
+        assert_eq!(tally.went_without, 0, "year {}", index + 1);
+    }
+    let settled = tallies[1];
+    let near = |amount: i64, to: i64| (amount - to).abs() * 100 <= to * 3;
+    for (index, tally) in tallies.iter().enumerate().skip(1) {
+        let year = index + 1;
+        assert!(tally.purchases > 10 * supply, "year {year}: {tally:?}");
+        assert!(near(tally.wages, settled.wages), "year {year}: {tally:?}");
+        assert!(
+            near(tally.purchases, settled.purchases),
+            "year {year}: {tally:?}"
+        );
+        assert!(near(tally.taxes, settled.taxes), "year {year}: {tally:?}");
+    }
     for (who, (name, _)) in everyone.iter().enumerate() {
         let held: Vec<i64> = wealth.iter().map(|year| year[who]).collect();
         assert!(

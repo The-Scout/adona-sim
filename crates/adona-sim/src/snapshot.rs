@@ -20,7 +20,7 @@ use std::io;
 
 /// Bumped whenever the saved layout changes, so an old snapshot is
 /// recognised instead of misread.
-pub const SNAPSHOT_FORMAT: u32 = 3;
+pub const SNAPSHOT_FORMAT: u32 = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snapshot {
