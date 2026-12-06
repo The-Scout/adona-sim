@@ -31,6 +31,7 @@ pub enum SimError {
     UnknownOrder(OrderId),
     UnknownLiving(LivingId),
     UnknownSteward(StewardId),
+    UnknownRound(RoundId),
 
     /// A definition was rejected; the text says which rule it broke.
     InvalidDefinition(&'static str),
@@ -193,6 +194,7 @@ impl std::fmt::Display for SimError {
             UnknownOrder(id) => write!(f, "unknown {id}"),
             UnknownLiving(id) => write!(f, "unknown {id}"),
             UnknownSteward(id) => write!(f, "unknown {id}"),
+            UnknownRound(id) => write!(f, "unknown {id}"),
             InvalidDefinition(rule) => write!(f, "invalid definition: {rule}"),
             DuplicateKey(key) => write!(f, "the key {key:?} is already in use"),
             NotOwner { actor, thing } => write!(f, "{actor} does not own {thing}"),

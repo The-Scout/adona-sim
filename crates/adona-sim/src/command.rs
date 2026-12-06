@@ -20,6 +20,7 @@ use crate::limits::Resource;
 use crate::market::{Closing, Placed, Terms, Ware};
 use crate::parties::Whereabouts;
 use crate::places::Taxes;
+use crate::rounds::Stop;
 use crate::routes::Step;
 use crate::stewards::Duty;
 use crate::things::Holder;
@@ -123,6 +124,12 @@ pub enum Action {
     /// Change what the controller of a place takes of the money that
     /// changes hands there.
     SetTaxes { place: PlaceId, taxes: Taxes },
+    /// Put one's own party, standing at a place, on a round of stops,
+    /// replacing any it was on. At each stop it sets down what it
+    /// carries of the round's goods, rests, takes up what that stop
+    /// sends on, and leaves for the next; after the last comes the first.
+    /// An empty list ends the round.
+    SetRound { party: PartyId, stops: Vec<Stop> },
     /// Form a party from things standing loose at one place. Each must be
     /// able to move itself; what they carry comes along.
     FormParty { members: Vec<ThingId> },
@@ -165,7 +172,7 @@ impl Action {
             Action::Withdraw { .. } | Action::Sell { .. } => &[Resource::Things],
             // Room for the steward itself is seen to where it is known
             // whether there is one already.
-            Action::Instruct { .. } => &[],
+            Action::Instruct { .. } | Action::SetRound { .. } => &[],
             Action::Pay { .. }
             | Action::Give { quantity: None, .. }
             | Action::Stow { quantity: None, .. }
@@ -196,6 +203,8 @@ pub enum Receipt {
     Order(Placed),
     /// The steward that has the instructions.
     Steward(StewardId),
+    /// The round the party was put on.
+    Round(RoundId),
 }
 
 /// Where something is for the purpose of "are these together?".
@@ -327,6 +336,14 @@ impl World {
             } => {
                 self.owned_loose(actor, *thing)?;
                 Receipt::Order(self.offer(actor, *thing, *quantity, *price, false)?)
+            }
+            Action::SetRound { party, stops } => {
+                if stops.is_empty() {
+                    self.end_round(actor, *party)?;
+                    Receipt::Done
+                } else {
+                    Receipt::Round(self.set_round(actor, *party, stops)?)
+                }
             }
             Action::Instruct {
                 place,

@@ -16,6 +16,7 @@ use crate::industry::{JobEnd, Shortage};
 use crate::ledger::Money;
 use crate::market::{Closing, Order, Ware};
 use crate::places::Taxes;
+use crate::rounds::RoundEnd;
 use crate::routes::Distance;
 use crate::stewards::Duty;
 use crate::things::{Holder, Thing};
@@ -182,6 +183,23 @@ pub enum EventKind {
     DutyLapsed {
         steward: StewardId,
         duty: Duty,
+    },
+    /// A party was put on a round of stops, or its round was changed.
+    RoundSet {
+        round: RoundId,
+        party: PartyId,
+        actor: ActorId,
+    },
+    RoundEnded {
+        round: RoundId,
+        why: RoundEnd,
+    },
+    /// A party on a round found no way from where it stands to the stop
+    /// it is making for. Said once; it keeps looking.
+    RoundBlocked {
+        round: RoundId,
+        at: PlaceId,
+        making_for: PlaceId,
     },
     /// A steward could not get works going, for a reason it had not
     /// already given.

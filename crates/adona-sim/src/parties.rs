@@ -318,6 +318,7 @@ impl World {
             self.unindex_party(party, Whereabouts::At(place));
             self.parties.remove(&party);
             self.emit(EventKind::PartyDisbanded { party, place });
+            self.round_lost_its_party(party)?;
         }
         Ok(())
     }
@@ -550,7 +551,9 @@ impl World {
         };
         match self.arrive(party, to)? {
             Some(step) => self.travel(party, step),
-            None => Ok(()),
+            // The journey is over. If the party is on a round, the round
+            // takes it from here.
+            None => self.round_arrived(party),
         }
     }
 

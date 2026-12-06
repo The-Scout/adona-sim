@@ -106,6 +106,10 @@ define_id!(
     /// The standing instructions an actor has left at one place.
     StewardId
 );
+define_id!(
+    /// A standing order to a party to carry goods round a set of stops.
+    RoundId
+);
 
 /// The world's single id counter.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

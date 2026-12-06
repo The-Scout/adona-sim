@@ -33,6 +33,10 @@
 //!   them supplied. Everything it does is something the actor could have
 //!   ordered by hand at that moment, under the same rules. See
 //!   [`stewards`].
+//! - **Goods are where they were carried to.** A party can be put on a
+//!   round of stops, setting down and taking up its owner's goods on a
+//!   timetable. It moves at its own speed along real routes and carries
+//!   what it can hold. See [`rounds`].
 //! - **History is repeatable.** The same starting world and the same
 //!   commands at the same times give the same result on any machine. See
 //!   [`world`].
@@ -78,6 +82,7 @@ pub mod market;
 mod pairs;
 pub mod parties;
 pub mod places;
+pub mod rounds;
 pub mod routes;
 pub mod scenario;
 pub mod snapshot;

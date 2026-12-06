@@ -39,6 +39,7 @@ use crate::limits::{Limits, Resource};
 use crate::market::{Book, Order, Stand};
 use crate::parties::Party;
 use crate::places::{People, Place, PlaceSpec};
+use crate::rounds::Round;
 use crate::routes::Route;
 use crate::stewards::Steward;
 use crate::things::{Added, Body, Holder, Origin, Things};
@@ -60,6 +61,8 @@ pub enum Wake {
     Shopping(PlaceId),
     /// A steward looks over what it was left to see to.
     Review(StewardId),
+    /// A party on a round has rested, or looks again for a way.
+    Round(RoundId),
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -102,6 +105,9 @@ pub struct World {
     /// Which steward an actor has at each place. Derived from `stewards`.
     #[serde(with = "crate::pairs")]
     pub(crate) stewards_by: BTreeMap<(ActorId, PlaceId), StewardId>,
+    pub(crate) rounds: BTreeMap<RoundId, Round>,
+    /// Which round each party is on. Derived from `rounds`.
+    pub(crate) rounds_by: BTreeMap<PartyId, RoundId>,
     pub(crate) agenda: Agenda<Wake>,
     /// How big and busy this world may get on this machine. Not part of
     /// the state for the same reason as the outbox: see [`crate::limits`].
@@ -144,6 +150,8 @@ impl World {
             orders_by: BTreeMap::new(),
             stewards: BTreeMap::new(),
             stewards_by: BTreeMap::new(),
+            rounds: BTreeMap::new(),
+            rounds_by: BTreeMap::new(),
             agenda: Agenda::default(),
             limits: Limits::default(),
             outbox: Vec::new(),
@@ -332,6 +340,7 @@ impl World {
             Wake::Job(job) => self.finish_run(job, key),
             Wake::Shopping(place) => self.run_shopping(place, key),
             Wake::Review(steward) => self.run_review(steward, key),
+            Wake::Round(round) => self.run_round(round, key),
         }
     }
 
@@ -727,6 +736,7 @@ impl World {
         self.find_market_violations(&mut out);
         self.find_household_violations(&mut out, &mut waiting);
         self.find_steward_violations(&mut out, &mut waiting);
+        self.find_round_violations(&mut out, &mut waiting);
         for (key, wake) in self.agenda.iter() {
             if waiting.remove(&key) != Some(*wake) {
                 out.push(Violation::new(
@@ -859,6 +869,9 @@ impl World {
         }
         for steward in self.stewards.values() {
             claim(steward.id.0, steward.id.to_string(), out);
+        }
+        for round in self.rounds.values() {
+            claim(round.id.0, round.id.to_string(), out);
         }
         for route in self.routes.values() {
             claim(route.id.0, route.id.to_string(), out);

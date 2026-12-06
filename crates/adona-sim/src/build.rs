@@ -27,6 +27,7 @@ use crate::ledger::Money;
 use crate::limits::{Limits, Resource};
 use crate::market::{Placed, Terms};
 use crate::places::PlaceSpec;
+use crate::rounds::Stop;
 use crate::routes::RouteSpec;
 use crate::stewards::Duty;
 use crate::things::{Body, Holder, Origin};
@@ -241,6 +242,12 @@ impl WorldBuilder {
         duties: &[Duty],
     ) -> Result<StewardId, SimError> {
         self.world.instruct(actor, place, every, duties)
+    }
+
+    /// Starts the scenario with a party already on a round of stops.
+    pub fn round(&mut self, party: PartyId, stops: &[Stop]) -> Result<RoundId, SimError> {
+        let owner = self.world.party(party)?.owner;
+        self.world.set_round(owner, party, stops)
     }
 
     /// Finishes the build. Fails if the starting situation breaks any of the
