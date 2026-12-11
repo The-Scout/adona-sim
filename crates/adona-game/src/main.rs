@@ -71,14 +71,15 @@ fn setup_camera(mut commands: Commands) {
     commands.spawn(Camera2d);
 }
 
-/// Load the game's real faction content from `assets/world_seed.json` — a
-/// moddable data file, not hardcoded Rust — and build a `World` from it.
+/// Load the faction content from the world seed the build picked (see
+/// `build.rs`) — a moddable data file, not hardcoded Rust — and build a
+/// `World` from it.
 ///
 /// A seed too large to be real is refused here, before it is read or
 /// built, with a message saying which limit it broke.
 fn load_seeded_world() -> (World, run::RunLimits) {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/world_seed.json");
-    let size = std::fs::metadata(&path)
+    let path = std::path::Path::new(env!("ADONA_WORLD_SEED"));
+    let size = std::fs::metadata(path)
         .unwrap_or_else(|e| panic!("failed to find world seed {path:?}: {e}"))
         .len();
     if size > MAX_SEED_BYTES {
@@ -87,7 +88,7 @@ fn load_seeded_world() -> (World, run::RunLimits) {
              {MAX_SEED_BYTES}; this does not look like a seed file"
         );
     }
-    let data = std::fs::read_to_string(&path)
+    let data = std::fs::read_to_string(path)
         .unwrap_or_else(|e| panic!("failed to read world seed {path:?}: {e}"));
     let file: seed::WorldSeedFile = serde_json::from_str(&data)
         .unwrap_or_else(|e| panic!("failed to parse world seed {path:?}: {e}"));

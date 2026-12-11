@@ -1,6 +1,7 @@
 //! Data-driven world seeding: the game's actual faction content (names,
-//! doctrine, materials, TO&E) lives in `assets/world_seed.json`, not
-//! hardcoded Rust, so it can be modded without recompiling. `adona-sim`
+//! doctrine, materials, TO&E) lives in a world seed file (picked by
+//! `build.rs`: the game's own if present, else
+//! `assets/world_seed.example.json`), not hardcoded Rust, so it can be modded without recompiling. `adona-sim`
 //! stays generic (see `CLAUDE.md`'s modularity rule) — this module is
 //! `adona-game` glue that reads a schema-validated file and drives the
 //! generic `World`/`generate_tiered_material_chain` builder API any other
@@ -27,9 +28,8 @@ use std::collections::HashMap;
 #[derive(Debug, Deserialize)]
 pub struct WorldSeedFile {
     pub seed: u64,
-    /// Shared tier-name ladder every material chain is built against (see
-    /// `docs/design/Old/Tier System.md` for ADONA's own 13; a different
-    /// project would supply its own list of any length here).
+    /// Shared tier-name ladder every material chain is built against (a
+    /// project supplies its own list of any length here).
     pub tier_names: Vec<String>,
     /// The raw materials factions mine and refine. Must be exactly
     /// `adona_sim::assets::MECH_COMPONENT_SLOTS` long for the generated
@@ -123,8 +123,8 @@ pub struct LocationSeed {
     #[serde(default)]
     pub mine_reserves: Option<MineReserves>,
     /// If set, this mine also auto-yields the named material's raw (tier 1)
-    /// commodity every day — used for the Cradle of Conflict's bonus
-    /// Ruthenium supply on top of every faction's own small mine of it.
+    /// commodity every day — a bonus supply on top of every faction's own
+    /// small mine of it.
     #[serde(default)]
     pub yields_material_key: Option<String>,
     #[serde(default)]
@@ -504,41 +504,28 @@ mod tests {
     use super::*;
 
     fn load_real_seed() -> WorldSeedFile {
-        let data = include_str!("../assets/world_seed.json");
-        serde_json::from_str(data).expect("assets/world_seed.json must parse against WorldSeedFile")
+        let data = include_str!(concat!(env!("OUT_DIR"), "/world_seed.json"));
+        serde_json::from_str(data).expect("the world seed must parse against WorldSeedFile")
     }
 
-    const EXPECTED_FACTIONS: &[&str] = &[
-        "The Drone Remnant",
-        "Axiom Consortium",
-        "Athenian Republic",
-        "Hanseatic League",
-        "Pirate Baronies",
-        "Techno-Primitives",
-        "Independent Scavengers",
-    ];
-
     #[test]
-    fn real_world_seed_builds_a_consistent_seven_faction_economy() {
+    fn world_seed_builds_a_consistent_faction_economy() {
         let file = load_real_seed();
-        assert_eq!(
-            file.factions.len(),
-            7,
-            "expected exactly 7 factions in world_seed.json"
-        );
+        assert!(!file.factions.is_empty(), "the world seed has no factions");
         assert_eq!(
             file.materials.len(),
             5,
             "the Universal Mech needs exactly 5 materials/slots"
         );
 
-        let w = build_world(&file).expect("world_seed.json must build a valid World");
+        let w = build_world(&file).expect("the world seed must build a valid World");
 
         let actor_names: Vec<String> = w.actors_iter().map(|a| a.name.clone()).collect();
-        for expected in EXPECTED_FACTIONS {
+        for f in &file.factions {
             assert!(
-                actor_names.iter().any(|n| n == expected),
-                "missing faction actor {expected:?}"
+                actor_names.contains(&f.name),
+                "missing faction actor {:?}",
+                f.name
             );
         }
 
@@ -589,13 +576,11 @@ mod tests {
             );
             assert_eq!(
                 home.tax_rate_per_capita, f.tax_rate_per_capita,
-                "faction {:?} home site tax rate must match the seed data (0 is valid for factions like the Drone Remnant with no economy)",
+                "faction {:?} home site tax rate must match the seed data (0 is valid for a faction with no economy)",
                 f.key
             );
-            // At least one self-sufficient yield per material; the Drone
-            // Remnant's home is the Cradle of Conflict itself, which also
-            // carries its own bonus Ruthenium yield on top of the standard
-            // per-material set, so it legitimately has one more.
+            // At least one self-sufficient yield per material; a home that
+            // is itself a bonus-yield mine legitimately has one more.
             assert!(
                 home.yields.len() >= file.materials.len(),
                 "faction {:?} home site must have at least one self-sufficient yield per material",
@@ -630,7 +615,7 @@ mod tests {
     #[test]
     fn seeded_economy_eventually_manufactures_a_real_mech() {
         let file = load_real_seed();
-        let mut w = build_world(&file).expect("world_seed.json must build a valid World");
+        let mut w = build_world(&file).expect("the world seed must build a valid World");
 
         for _ in 0..400 {
             w.tick();
@@ -653,12 +638,11 @@ mod tests {
     /// off their home site and fight, not sit forever. Splitting the
     /// starting assembly into one formation per TO&E role (rather than one
     /// combined formation) is what gives the deployment AI's "keep one
-    /// garrison behind" rule real surplus to send toward the contested
-    /// Cradle of Conflict.
+    /// garrison behind" rule real surplus to send toward a contested site.
     #[test]
     fn seeded_factions_eventually_march_and_fight_each_other() {
         let file = load_real_seed();
-        let mut w = build_world(&file).expect("world_seed.json must build a valid World");
+        let mut w = build_world(&file).expect("the world seed must build a valid World");
 
         let mut marched = false;
         let mut fought = false;

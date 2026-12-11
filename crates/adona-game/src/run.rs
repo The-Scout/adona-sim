@@ -228,7 +228,8 @@ mod tests {
 
     fn seeded_world() -> World {
         let file: seed::WorldSeedFile =
-            serde_json::from_str(include_str!("../assets/world_seed.json")).unwrap();
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/world_seed.json")))
+                .unwrap();
         seed::build_world(&file).unwrap()
     }
 
@@ -373,7 +374,8 @@ mod tests {
     #[test]
     fn the_shipped_seed_states_its_limits_and_they_are_the_defaults() {
         let file: seed::WorldSeedFile =
-            serde_json::from_str(include_str!("../assets/world_seed.json")).unwrap();
+            serde_json::from_str(include_str!(concat!(env!("OUT_DIR"), "/world_seed.json")))
+                .unwrap();
         assert_eq!(file.limits, RunLimits::default());
         // A file that names only some keeps the defaults for the rest.
         let partial: RunLimits = serde_json::from_str(r#"{ "days": 730 }"#).unwrap();

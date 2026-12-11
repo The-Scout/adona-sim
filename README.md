@@ -52,11 +52,9 @@ in the workspace while that happens:
   small made-up one that shows the format: three leagues on a generated
   map, at war with one another, each with garrisoned towns that feed and
   clothe themselves and an unguarded quarry that is supplied from, and
-  carts its stone to, the league's seat. `adona.json` is a first draft of
-  the game's own: seven powers on a generated map, six of them at war
-  with one another from the start and one in the middle that keeps the
-  peace until it is crossed. Its names are the setting's; its numbers
-  are placeholders to be tuned.
+  carts its stone to, the league's seat. The game's own scenario is not
+  in this repository: it is kept in a gitignored `setting/` folder, with
+  the tests that check it.
 - **[`crates/adona-game`](crates/adona-game)** — a small Bevy app that
   renders a strategic observer view over the (for now, legacy) simulation:
   a map of sites, convoys, and formations, plus panels for treasuries,
@@ -264,19 +262,6 @@ crossed, it is at war with whoever crossed it and its marshal sends all
 it can spare at them. A grudge that has an end ends by itself, though not
 while the other still stands on its ground.
 
-`scenarios/adona.json` puts all of this to work at once. Each of six
-powers has a capital that feeds itself, mines that refine what they dig
-and cart it home, works at the capital that turn it into units, and a
-marshal. The seventh makes its own from what is under its feet, pays
-nobody, and has a temper. Left to run for ten years with nobody giving an
-order, the six fight some thirty battles and as many places change
-hands in the first three years; after that the fronts stand still, for
-the same reason as in the smaller scenario. Treasuries stay within what
-the economies bring in, the weakest power is down to two places, and the
-seventh is never provoked. Have one of the six make war on it and it
-comes out with everything it can spare and takes that one's ground,
-leaving the other five alone.
-
 Still to move over from the legacy crate: contracts. A marshal is the
 hands and not the head: it carries out standing orders, and nothing yet
 changes those orders, makes peace, decides what to build, or sets up a
@@ -302,9 +287,11 @@ limit it reached, and leaves the world as it stood.
   running short of free memory. Long requests are stepped a short burst at
   a time, so the window stays responsive and has a Stop button.
 
-The viewer's limits are the `limits` block at the top of
-[`world_seed.json`](crates/adona-game/assets/world_seed.json). Change a
-number there and run again; nothing needs recompiling.
+The viewer's limits are the `limits` block at the top of its world seed:
+the game's own in the gitignored `setting/` folder if it is there, and
+otherwise
+[`world_seed.example.json`](crates/adona-game/assets/world_seed.example.json).
+Change a number there and run again; nothing needs recompiling.
 
 ## Getting started
 
@@ -313,8 +300,6 @@ cargo test --workspace                          # run the full test suite
 cargo run --example haul -p adona-sim           # new core: a quarry, its paid hands, a haulier and a town market
 cargo run -p adona-headless -- scenarios/three_leagues.json --days 720
                                                 # new core: a scenario file run for two years, with reports
-cargo run -p adona-headless -- scenarios/adona.json --days 3600 --every 360
-                                                # new core: the seven-power scenario for ten years
 cargo run --example demo -p adona-sim-legacy    # headless day-by-day narration (legacy)
 cargo run -p adona-game                         # the Bevy strategic observer GUI (legacy)
 ```
