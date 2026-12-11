@@ -5,3 +5,7 @@
 # engine-agnostic simulation crate; the game design material built on top of
 # it stays local/private for now.
 /docs/design/
+
+# The game's own setting data (its world seed). The engine builds and
+# tests without it, on the generic example file that is committed.
+/setting/

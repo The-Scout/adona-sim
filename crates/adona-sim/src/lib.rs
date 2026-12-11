@@ -27,12 +27,13 @@
 //!   PostgreSQL is the intended first-party backend via a companion crate;
 //!   [`storage::InMemoryStore`] is the reference adapter.
 //!
-//! See `ECONOMIC_SIMULATION_DOCKET.md` at the workspace root for the full
-//! design docket this crate implements.
+//! The design docket this crate implements is kept with the private design
+//! notes, outside the repository.
 
 pub mod actors;
 pub mod assets;
 pub mod combat;
+pub mod content;
 pub mod contracts;
 pub mod convoys;
 pub mod error;
