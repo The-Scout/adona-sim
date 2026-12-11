@@ -35,6 +35,5 @@ remote exists.
   propagation on a schedule — it's caller-driven today.
 - The Bevy GUI (`adona-game`) is an observer view only; no click-to-command
   interaction layer yet.
-- The full cockpit/tactical mech-combat game described in
-  `GAME_DESIGN_DOCUMENT.md` has no code yet — `combat.rs`'s RISK-style
+- The full cockpit/tactical mech-combat game has no code yet — `combat.rs`'s RISK-style
   resolution is an explicit collapsed stand-in for it.

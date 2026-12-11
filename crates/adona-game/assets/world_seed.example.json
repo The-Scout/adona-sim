@@ -1,0 +1,368 @@
+{
+  "seed": 1,
+  "tier_names": [
+    "Tier 1",
+    "Tier 2",
+    "Tier 3",
+    "Tier 4",
+    "Tier 5",
+    "Tier 6",
+    "Tier 7",
+    "Tier 8",
+    "Tier 9",
+    "Tier 10",
+    "Tier 11",
+    "Tier 12",
+    "Tier 13"
+  ],
+  "materials": [
+    {
+      "key": "material_1",
+      "material_name": "Material 1",
+      "component_role": "Part A"
+    },
+    {
+      "key": "material_2",
+      "material_name": "Material 2",
+      "component_role": "Part B"
+    },
+    {
+      "key": "material_3",
+      "material_name": "Material 3",
+      "component_role": "Part C"
+    },
+    {
+      "key": "material_4",
+      "material_name": "Material 4",
+      "component_role": "Part D"
+    },
+    {
+      "key": "material_5",
+      "material_name": "Material 5",
+      "component_role": "Part E"
+    }
+  ],
+  "designs": [
+    {
+      "key": "escort",
+      "name": "Escort Vehicle",
+      "kind": "Vehicle",
+      "cargo_capacity_kg": 5000,
+      "slots": []
+    }
+  ],
+  "economy": {
+    "mine_starting_reserve": 50000,
+    "mine_yield_per_day": 20,
+    "refineries_per_faction": 2,
+    "refine_input_qty": 20,
+    "refine_output_qty": 16,
+    "refine_duration_days": 2,
+    "convert_input_qty": 20,
+    "convert_duration_days": 1,
+    "assembly_duration_days": 3
+  },
+  "locations": [
+    {
+      "key": "center",
+      "name": "Central Mine",
+      "kind": "Mine",
+      "position": [
+        0,
+        0
+      ],
+      "controller_key": "faction_1",
+      "mine_reserves": "Infinite",
+      "yields_material_key": "material_4",
+      "yield_quantity_per_day": 200
+    },
+    {
+      "key": "home_2",
+      "name": "Home 2",
+      "kind": "City",
+      "position": [
+        20,
+        0
+      ],
+      "controller_key": "faction_2"
+    },
+    {
+      "key": "home_3",
+      "name": "Home 3",
+      "kind": "City",
+      "position": [
+        10,
+        17
+      ],
+      "controller_key": "faction_3"
+    },
+    {
+      "key": "home_4",
+      "name": "Home 4",
+      "kind": "City",
+      "position": [
+        -10,
+        17
+      ],
+      "controller_key": "faction_4"
+    },
+    {
+      "key": "home_5",
+      "name": "Home 5",
+      "kind": "City",
+      "position": [
+        -20,
+        0
+      ],
+      "controller_key": "faction_5"
+    },
+    {
+      "key": "home_6",
+      "name": "Home 6",
+      "kind": "City",
+      "position": [
+        -10,
+        -17
+      ],
+      "controller_key": "faction_6"
+    },
+    {
+      "key": "home_7",
+      "name": "Home 7",
+      "kind": "City",
+      "position": [
+        10,
+        -17
+      ],
+      "controller_key": "faction_7"
+    }
+  ],
+  "routes": [
+    {
+      "from_key": "home_2",
+      "to_key": "center",
+      "distance_days": 3
+    },
+    {
+      "from_key": "center",
+      "to_key": "home_2",
+      "distance_days": 3
+    },
+    {
+      "from_key": "home_3",
+      "to_key": "center",
+      "distance_days": 3
+    },
+    {
+      "from_key": "center",
+      "to_key": "home_3",
+      "distance_days": 3
+    },
+    {
+      "from_key": "home_4",
+      "to_key": "center",
+      "distance_days": 3
+    },
+    {
+      "from_key": "center",
+      "to_key": "home_4",
+      "distance_days": 3
+    },
+    {
+      "from_key": "home_5",
+      "to_key": "center",
+      "distance_days": 3
+    },
+    {
+      "from_key": "center",
+      "to_key": "home_5",
+      "distance_days": 3
+    },
+    {
+      "from_key": "home_6",
+      "to_key": "center",
+      "distance_days": 3
+    },
+    {
+      "from_key": "center",
+      "to_key": "home_6",
+      "distance_days": 3
+    },
+    {
+      "from_key": "home_7",
+      "to_key": "center",
+      "distance_days": 3
+    },
+    {
+      "from_key": "center",
+      "to_key": "home_7",
+      "distance_days": 3
+    },
+    {
+      "from_key": "home_4",
+      "to_key": "home_3",
+      "distance_days": 1
+    },
+    {
+      "from_key": "home_3",
+      "to_key": "home_4",
+      "distance_days": 1
+    }
+  ],
+  "factions": [
+    {
+      "key": "faction_1",
+      "name": "Faction 1",
+      "kind": "Faction",
+      "starting_treasury": 500000,
+      "doctrine": "generic",
+      "home_location_key": "center",
+      "population": 10000,
+      "tax_rate_per_capita": 2,
+      "toe": [
+        {
+          "role": "Line",
+          "design_key": "universal_mech",
+          "count": 6
+        },
+        {
+          "role": "Reserve",
+          "design_key": "universal_mech",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "key": "faction_2",
+      "name": "Faction 2",
+      "kind": "Faction",
+      "starting_treasury": 500000,
+      "doctrine": "generic",
+      "home_location_key": "home_2",
+      "population": 10000,
+      "tax_rate_per_capita": 2,
+      "toe": [
+        {
+          "role": "Line",
+          "design_key": "universal_mech",
+          "count": 6
+        },
+        {
+          "role": "Reserve",
+          "design_key": "universal_mech",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "key": "faction_3",
+      "name": "Faction 3",
+      "kind": "Faction",
+      "starting_treasury": 500000,
+      "doctrine": "generic",
+      "home_location_key": "home_3",
+      "population": 10000,
+      "tax_rate_per_capita": 2,
+      "toe": [
+        {
+          "role": "Line",
+          "design_key": "universal_mech",
+          "count": 6
+        },
+        {
+          "role": "Reserve",
+          "design_key": "universal_mech",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "key": "faction_4",
+      "name": "Faction 4",
+      "kind": "Faction",
+      "starting_treasury": 500000,
+      "doctrine": "generic",
+      "home_location_key": "home_4",
+      "population": 10000,
+      "tax_rate_per_capita": 2,
+      "toe": [
+        {
+          "role": "Line",
+          "design_key": "universal_mech",
+          "count": 6
+        },
+        {
+          "role": "Escort",
+          "design_key": "escort",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "key": "faction_5",
+      "name": "Faction 5",
+      "kind": "Faction",
+      "starting_treasury": 500000,
+      "doctrine": "generic",
+      "home_location_key": "home_5",
+      "population": 10000,
+      "tax_rate_per_capita": 2,
+      "toe": [
+        {
+          "role": "Line",
+          "design_key": "universal_mech",
+          "count": 6
+        },
+        {
+          "role": "Reserve",
+          "design_key": "universal_mech",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "key": "faction_6",
+      "name": "Faction 6",
+      "kind": "Faction",
+      "starting_treasury": 500000,
+      "doctrine": "generic",
+      "home_location_key": "home_6",
+      "population": 10000,
+      "tax_rate_per_capita": 2,
+      "toe": [
+        {
+          "role": "Line",
+          "design_key": "universal_mech",
+          "count": 6
+        },
+        {
+          "role": "Reserve",
+          "design_key": "universal_mech",
+          "count": 2
+        }
+      ]
+    },
+    {
+      "key": "faction_7",
+      "name": "Faction 7",
+      "kind": "Faction",
+      "starting_treasury": 500000,
+      "doctrine": "generic",
+      "home_location_key": "home_7",
+      "population": 10000,
+      "tax_rate_per_capita": 2,
+      "toe": [
+        {
+          "role": "Line",
+          "design_key": "universal_mech",
+          "count": 6
+        },
+        {
+          "role": "Reserve",
+          "design_key": "universal_mech",
+          "count": 2
+        }
+      ]
+    }
+  ]
+}

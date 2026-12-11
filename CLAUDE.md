@@ -5,6 +5,17 @@ override the general instinct to take the fastest path to today's ticket
 when that path would hardcode something game-specific into generic engine
 code.
 
+## The setting stays out of this repository
+
+This repository is public. The game's setting (faction, place and unit
+names, how the powers behave, the opening, tier names, design notes) is
+kept out of every tracked file: code, comments, tests, data, docs and
+commit messages. It lives in two gitignored folders: `docs/design/` for
+design documents and `setting/` for the data the game is built with (its
+world seed). Committed code and tests use only the generic example
+(`crates/adona-game/assets/world_seed.example.json`); `build.rs` in
+`adona-game` picks up `setting/` when it is present.
+
 ## Build everything modular, generic, and expandable
 
 Every system added to this repo should be designed to grow into both
@@ -14,9 +25,8 @@ different game reuse this with different data?** If yes, it belongs in
 `crates/adona-sim` as a parameterized mechanism (config struct in, real
 handles out), never as ADONA-specific names/numbers baked into logic.
 
-This is not a new aspiration — `docs/design/ECONOMIC_SIMULATION_DOCKET.md`
-already says the economy crate should be "clean enough to socket into other
-projects." That principle is now a hard rule enforced for *all* new work,
+This is not a new aspiration — the design notes already say the economy
+crate should be "clean enough to socket into other projects." That principle is now a hard rule enforced for *all* new work,
 not just the systems that happened to be built with it in mind.
 
 ### Where things belong
@@ -27,9 +37,9 @@ not just the systems that happened to be built with it in mind.
   be usable by a project that has never heard of ADONA.
 - **`crates/adona-game`** — thin ADONA-specific glue and content. Game
   flavor (faction names, doctrine, material names, tier names, map layout)
-  lives in data files (e.g. `assets/world_seed.json`), loaded through a
+  lives in data files (the world seed; see `build.rs`), loaded through a
   schema (`src/seed.rs`), not hardcoded in Rust logic. If you're tempted to
-  write a Rust `for` loop over "the 5 materials" or "the 7 factions," that
+  write a Rust `for` loop over "the 5 materials" or "the factions," that
   count and those names should come from data, not a literal in the loop.
 
 ### How to build it
@@ -58,8 +68,8 @@ alongside this rule) is the pattern to match: it takes a `TieredChainSpec`
 none defaulted to anything ADONA-specific) and returns a
 `TieredChainHandles` of real `CommodityId`/`ComponentDefId`/`RecipeId`
 values. `crates/adona-game/src/seed.rs` calls it once per material listed
-in `assets/world_seed.json`, supplying Adona's actual 5 materials and its
-13-tier naming from `docs/design/Old/Tier System.md`. A different game
+in the world seed, supplying that seed's materials and tier names. A
+different game
 would ship a different JSON and a different tier count through the exact
 same function.
 
@@ -78,7 +88,7 @@ tunable that should vary by scenario.
 - **Everything else is data.** Economy tuning (mine yields, refine/convert
   quantities, durations), world-seed numbers (population, tax rates,
   starting treasuries), doctrine parameters — these belong in the data file
-  that already exists for the purpose (`world_seed.json`'s `economy` block
+  that already exists for the purpose (the world seed's `economy` block
   is the template to extend, not to work around) or a new one, never a
   literal buried in a function body.
 - Rule of thumb: **if changing the number requires a recompile, ask whether

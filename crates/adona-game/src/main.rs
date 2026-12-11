@@ -44,11 +44,12 @@ fn setup_camera(mut commands: Commands) {
     commands.spawn(Camera2d);
 }
 
-/// Load the game's real faction content from `assets/world_seed.json` — a
+/// Load the faction content from the world seed the build picked (see
+/// `build.rs`) — a
 /// moddable data file, not hardcoded Rust — and build a `World` from it.
 fn load_seeded_world() -> World {
-    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("assets/world_seed.json");
-    let data = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("failed to read world seed {path:?}: {e}"));
+    let path = std::path::Path::new(env!("ADONA_WORLD_SEED"));
+    let data = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("failed to read world seed {path:?}: {e}"));
     let file: seed::WorldSeedFile =
         serde_json::from_str(&data).unwrap_or_else(|e| panic!("failed to parse world seed {path:?}: {e}"));
     seed::build_world(&file).unwrap_or_else(|e| panic!("failed to build seeded world: {e}"))
